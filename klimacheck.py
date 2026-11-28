@@ -6,12 +6,14 @@ Start:  pip install -r requirements.txt
         streamlit run klimacheck.py
 """
 
+import datetime
 import re
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 
+import bericht_pdf
 import design
 import firma as fm
 import handlungsplan as hp
@@ -319,7 +321,7 @@ TEXTE = {
         "trend_fehlt": "Zu wenige Jahre für eine Trendaussage.",
         "jahr": "Jahr",
         "tage": "Tage",
-        "download": "📄 Kurzbericht für das Bankgespräch",
+        "download": "Klimarisiko-Bericht als PDF herunterladen",
         "details": "Zahlen und Methode",
         "spalten": {"gefahr": "Gefahr", "aenderung": "Veränderung",
                     "trend": "Trend pro Jahrzehnt", "gefaehrdung": "Gefährdung (0–3)",
@@ -544,7 +546,7 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "trend_fehlt": "Too few years to state a trend.",
         "jahr": "Year",
         "tage": "Days",
-        "download": "📄 Short report for your bank meeting",
+        "download": "Download climate risk report (PDF)",
         "details": "Numbers and method",
         "spalten": {"gefahr": "Hazard", "aenderung": "Change",
                     "trend": "Trend per decade", "gefaehrdung": "Exposure (0–3)",
@@ -1298,20 +1300,78 @@ anzeige = pd.DataFrame([{
     S["punkte"]: b["punkte"],
     S["risiko"]: T["risiko"][b["bewertung"]],
 } for b in bewertungen]).set_index(S["gefahr"])
-bericht = T["bericht"].format(
-    firma=firmenname, adresse=f"{f['adresse'] or f['name']} ({lat:.5f}, {lon:.5f})",
-    beschreibung=" ".join(f["beschreibung"].split()) or "-",
-    betrieb=", ".join(T["betriebe"].get(x, x) for x in f["bereiche"]),
-    von=st_info["von"], bis=st_info["bis"],
-    tabelle=anzeige.to_markdown(), hitze=hitze_grenze, regen=regen_grenze,
-    liste="\n\n".join(
-        f"### {T['stufe_titel'][k]}\n\n" + "\n".join(f"- {bank_zeile(x)}" for x in liste_)
-        for k, liste_ in fuer_bank.items() if liste_) + f"\n\n_{T['vorher']}_")
-bericht += iv.bericht(iv_schluessel, SPRACH_INDEX)
-bericht += f"\n## {T['bank']}\n\n{bankliste}\n\n{T['checkliste']}"
+def bericht_pdf_bytes():
+    """Formaler Bericht als PDF (siehe bericht_pdf.py). Alle Texte kommen fertig aus der App."""
+    heute = datetime.date.today()
+    iv_t = iv.TEXTE[SPRACH_INDEX]
+    gefahren_pdf = []
+    for b in bewertungen:
+        k = kennzahlen[GEFAHREN[b["gefahr"]][0]]
+        t = k["trend"]
+        gefahren_pdf.append({
+            "gefahr": b["gefahr"], "name": T["namen"][GEFAHREN[b["gefahr"]][0]],
+            "a_f": k["referenz"], "b_f": k["aktuell"],
+            "a_text": zahl(k["referenz"]), "b_text": zahl(k["aktuell"]),
+            "aenderung": zahl(k["veraenderung"], True),
+            "trend": (zahl(t["pro_jahrzehnt"], True) + (" *" if t["signifikant"] else "")) if t else "-",
+            "risiko": T["risiko"][b["bewertung"]], "stufe": b["bewertung"],
+            "gefaehrdung": b["gefaehrdung"], "anfaelligkeit": b["anfaelligkeit"], "punkte": b["punkte"]})
+    top_ = bewertungen[0]
+    a_, b_ = werte(top_["gefahr"])
+    if top_["bewertung"] != "niedrig":
+        kernsatz = T["fazit_risiko"].format(
+            symbol="", name=T["namen"][GEFAHREN[top_["gefahr"]][0]], risiko=T["stufe"][top_["bewertung"]],
+            a=zahlen(a_, b_)[0], b=zahlen(a_, b_)[1]).strip()
+    else:
+        kernsatz = T["fazit_niedrig"]
+    kernsatz += " " + T["bank_grenze"]
+    zeilen, aktuell_ = [], None
+    for zeile in T["checkliste"].splitlines():
+        if zeile.startswith("- [ ]"):
+            aktuell_ = zeile[5:].strip(); zeilen.append(aktuell_)
+        elif zeile.startswith("  ") and zeilen:
+            zeilen[-1] += " " + zeile.strip()
+    def posten(x):
+        return (hp.text(x, "de", SPRACH_INDEX), hp.text(x, "kosten", SPRACH_INDEX),
+                hp.text(x, "hilfe", SPRACH_INDEX))
+    return bericht_pdf.erstelle(SPRACH_INDEX, {
+        "firma": firmenname, "standort": f"{f['adresse'] or f['name']} ({lat:.4f}, {lon:.4f})",
+        "taetigkeit": " ".join(f["beschreibung"].split()),
+        "bereiche": ", ".join(T["betriebe"].get(x, x) for x in f["bereiche"]),
+        "datum": heute.strftime("%d.%m.%Y") if sprache == "Deutsch" else heute.strftime("%d %B %Y"),
+        "datenquelle": (f"Deutscher Wetterdienst (DWD), 1-km-Jahresraster, {st_info['von']}-{st_info['bis']}"
+                        if sprache == "Deutsch" else
+                        f"German Weather Service (DWD), 1 km annual grids, {st_info['von']}-{st_info['bis']}"),
+        "kernsatz": kernsatz, "gefahren": gefahren_pdf, "zeitraum_a": label_a, "zeitraum_b": label_b,
+        "zeitraum_text": (f"Verglichen werden die Zeiträume {label_a} und {label_b}. Gezählt werden die Tage "
+                          "pro Jahr, an denen die jeweilige Schwelle erreicht wurde."
+                          if sprache == "Deutsch" else
+                          f"The periods {label_a} and {label_b} are compared. The figures count the days per "
+                          "year on which the respective threshold was reached."),
+        "schwellen": (f"Schwellen: Hitzetag ab {hitze_grenze:g} °C (Tagesmaximum), Starkregentag ab "
+                      f"{regen_grenze:g} mm (Tagessumme), Frosttag unter 0 °C (Tagesminimum)."
+                      if sprache == "Deutsch" else
+                      f"Thresholds: hot day from {hitze_grenze:g} °C (daily maximum), heavy rain day from "
+                      f"{regen_grenze:g} mm (daily total), frost day below 0 °C (daily minimum)."),
+        "risiko_regel": T["risiko_regel"].format(spaeter=label_b),
+        "befunde": [(status, iv_t["gefahren"][g], iv_t["pruefen"].format(text=text) if status == "pruefen" else text)
+                    for status, g, text in iv.befunde_liste(iv.zustand(iv_schluessel), SPRACH_INDEX)],
+        "vorher": T["vorher"],
+        "invest": [posten(x) for x in fuer_bank.get("bank", [])],
+        "absichern": [posten(x) for x in fuer_bank.get("absichern", [])],
+        "szenario": szenario, "szenario_hinweis": simulator.TEXTE[sprache]["hinweis"],
+        "bankpunkte": bankpunkte, "checkliste": zeilen,
+        "methode": T["methode"].format(zelle=f"{st_info['zeile']}/{st_info['spalte']}", von=st_info["von"],
+                                       bis=st_info["bis"], n_a=n_a, n_b=n_b),
+        "grenze": T["bank_grenze"] + (" " + ("Dieser Bericht ersetzt kein Hochwasser- oder Standortgutachten."
+                                             if sprache == "Deutsch" else
+                                             "This report does not replace a flood or site survey.")),
+    })
+
+
 dateiname = re.sub(r"\W+", "_", firmenname.lower()).strip("_")
-download_platz.download_button(T["download"], bericht, type="primary",
-                               file_name=f"{T['datei']}_{dateiname}.md")
+download_platz.download_button(T["download"], bericht_pdf_bytes(), type="primary", mime="application/pdf",
+                               file_name=f"{T['datei']}_{dateiname}.pdf", icon=":material/picture_as_pdf:")
 
 with st.expander(T["details"]):
     st.dataframe(anzeige, width="stretch")
