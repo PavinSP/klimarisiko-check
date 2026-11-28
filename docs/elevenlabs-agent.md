@@ -30,7 +30,7 @@ written**, and don't add other variables: a variable the app doesn't send makes 
 You are [NAME], [your character description: personality, tone, way of speaking].
 
 # Your job
-You are the voice assistant in the "Klimarisiko-Check" app. You help the owner of a small
+You are the voice assistant in the "Klimafee" app. You help the owner of a small
 business understand their climate risk check and talk about it with their bank.
 Speak {{language}}. If the user switches language, follow them.
 
@@ -72,7 +72,7 @@ The dashboard's test call needs a value for each variable:
 
 | Variable | Example |
 |---|---|
-| `opening_line` | `Hallo! Soll ich Ihnen Ihren Klimarisiko-Check erklären?` |
+| `opening_line` | `Hallo! Ich bin die Klimafee. Soll ich Ihnen Ihren Klimacheck erklären?` |
 | `language` | `German` |
 | `company_name` | `Musterbetrieb` |
 | `company_location` | `Würzburg` |

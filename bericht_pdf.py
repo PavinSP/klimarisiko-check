@@ -6,6 +6,7 @@ Schrift: Helvetica (eingebaut); Zeichen ausserhalb von Windows-1252 werden erset
 """
 
 import io
+import pathlib
 import re
 
 from reportlab.graphics.shapes import Circle, Drawing, Ellipse, Polygon, Rect, String
@@ -15,7 +16,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
-from reportlab.platypus import (BaseDocTemplate, Frame, KeepTogether, PageTemplate, Paragraph,
+from reportlab.platypus import (BaseDocTemplate, Frame, Image, KeepTogether, PageTemplate, Paragraph,
                                 Spacer, Table, TableStyle)
 
 TEAL = colors.HexColor("#0f766e")
@@ -107,18 +108,12 @@ def punkte(liste, stil="punkt"):
     return [Paragraph(esc(t), STIL[stil], bulletText="•") for t in liste]
 
 
+LOGO_DATEI = pathlib.Path(__file__).parent / "assets" / "logo-512.png"
+
+
 def logo(groesse=46):
-    """Das Klimafee-Logo (Blatt mit Feenfluegeln) als Vektorgrafik."""
-    d = Drawing(groesse, groesse)
-    s = groesse / 120.0
-    d.add(Circle(60 * s, 60 * s, 58 * s, fillColor=TEAL, strokeColor=None))
-    for x, y, rx, ry, dunkel in ((38, 74, 21, 11, 0), (82, 74, 21, 11, 0), (42, 54, 15, 8, 1), (78, 54, 15, 8, 1)):
-        d.add(Ellipse(x * s, y * s, rx * s, ry * s, fillColor=colors.Color(1, 1, 1, .85 - .25 * dunkel),
-                      strokeColor=None))
-    d.add(Polygon([60 * s, 86 * s, 74 * s, 70 * s, 76 * s, 50 * s, 60 * s, 18 * s, 44 * s, 50 * s, 46 * s, 70 * s],
-                  fillColor=colors.HexColor("#d9f99d"), strokeColor=colors.white, strokeWidth=1.5))
-    d.add(Rect(59 * s, 24 * s, 2.4 * s, 56 * s, fillColor=TEAL, strokeColor=None))
-    return d
+    """Das Klimafee-Logo (Fluegel aus Waermestreifen), Bild aus assets/logo-512.png."""
+    return Image(str(LOGO_DATEI), width=groesse, height=groesse, mask="auto")
 
 
 def balken(gefahren, beschriftung, einheit):

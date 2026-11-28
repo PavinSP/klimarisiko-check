@@ -1,6 +1,8 @@
-# Klimafee
+<img src="assets/logo.svg" alt="Klimafee-Logo" width="96" align="right">
 
-Hackathon "KI für nachhaltige Entwicklung" (Würzburg, 28.11.2026), Hyko-Thema 6.
+# Klimafee – Die Klimafee für kleine Betriebe
+
+Hackathon "KI für nachhaltige Entwicklung" (Würzburg, 28.11.2026), Hyko-Thema 6 („Klimarisiko-Check für den Standort“).
 
 Eine kleine Streamlit-App: Firma suchen, Betrieb frei beschreiben, dann zeigt sie
 anhand von DWD-Stationsdaten, wie sich Hitze-, Frost- und Starkregentage über die

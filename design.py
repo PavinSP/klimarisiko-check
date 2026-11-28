@@ -7,6 +7,7 @@ Nur Darstellung, keine Logik. Alle Animationen entfallen bei
 
 import html
 import os
+import pathlib
 
 import numpy as np
 import streamlit as st
@@ -36,7 +37,7 @@ STIL = """<style>
 .intro .funken { position: relative; height: 0; }
 .intro .funken span { position: absolute; font-size: 1.6rem; animation: glitzer 3s ease-in-out infinite; }
 .kopflogo { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.5rem; }
-.kopflogo img { width: 42px; height: 42px; }
+.kopflogo img { width: 42px; height: 42px; border-radius: 11px; box-shadow: 0 0 0 1.5px rgba(255,255,255,.28); }
 .kopflogo small { font-weight: 400; font-size: .85rem; opacity: .7; display: block; margin-top: -.25rem; }
 .stApp { isolation: isolate; }
 .stApp::before, .stApp::after { content: ""; position: fixed; pointer-events: none; z-index: -1; }
@@ -257,22 +258,14 @@ STIL += """<style>
 </style>"""
 
 
+LOGO_DATEI = pathlib.Path(__file__).parent / "assets" / "logo.svg"
+
+
 def logo_url():
-    """Das Klimafee-Logo (Blatt mit Feenfluegeln und Funkeln) als Bild-Adresse."""
-    svg = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'>"
-           "<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>"
-           "<stop offset='0' stop-color='#0f766e'/><stop offset='1' stop-color='#34d399'/></linearGradient></defs>"
-           "<circle cx='60' cy='60' r='58' fill='url(#g)'/>"
-           "<ellipse cx='38' cy='46' rx='21' ry='11' transform='rotate(-35 38 46)' fill='#ffffff' opacity='.88'/>"
-           "<ellipse cx='82' cy='46' rx='21' ry='11' transform='rotate(35 82 46)' fill='#ffffff' opacity='.88'/>"
-           "<ellipse cx='42' cy='66' rx='15' ry='8' transform='rotate(28 42 66)' fill='#ffffff' opacity='.6'/>"
-           "<ellipse cx='78' cy='66' rx='15' ry='8' transform='rotate(-28 78 66)' fill='#ffffff' opacity='.6'/>"
-           "<path d='M60 34 C80 52 80 84 60 102 C40 84 40 52 60 34Z' fill='#d9f99d' stroke='#ffffff' stroke-width='2.5'/>"
-           "<path d='M60 46 V96' stroke='#0f766e' stroke-width='2.6' stroke-linecap='round'/>"
-           "<path d='M60 62 L49 54 M60 74 L48 66 M60 62 L71 54 M60 74 L72 66' stroke='#0f766e' stroke-width='2' stroke-linecap='round'/>"
-           "<path d='M98 20 l3.4 9 9 3.4 -9 3.4 -3.4 9 -3.4 -9 -9 -3.4 9 -3.4z' fill='#fde68a'/>"
-           "<path d='M22 30 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z' fill='#fef9c3'/></svg>")
-    return _svg_url(svg)[5:-2]          # nur die Adresse ohne url("...")
+    """Das Klimafee-Logo (Fluegel aus Waermestreifen) als Bild-Adresse; Datei: assets/logo.svg."""
+    from urllib.parse import quote
+    svg = " ".join(LOGO_DATEI.read_text(encoding="utf-8").split())
+    return "data:image/svg+xml;charset=utf-8," + quote(svg, safe="")
 
 
 def logo_img(klasse="logo"):
@@ -281,9 +274,7 @@ def logo_img(klasse="logo"):
 
 def intro(name, tagline, knopf_hinweis=""):
     """Startbild: schwebendes Logo, Name und Leitsatz."""
-    funken = "".join(f'<span style="left:{x}%;top:{y}px;animation-delay:{d}s">✨</span>'
-                     for x, y, d in [(30, -150, 0), (68, -170, .8), (22, -60, 1.6), (76, -80, 2.2)])
-    st.html(f'<div class="intro"><div class="funken">{funken}</div>{logo_img()}'
+    st.html(f'<div class="intro">{logo_img()}'
             f'<h1>{html.escape(name)}</h1><p class="tagline">{html.escape(tagline)}</p></div>')
 
 
