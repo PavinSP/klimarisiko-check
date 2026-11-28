@@ -1,5 +1,5 @@
 """
-Klimarisiko-Check fuer den Standort  -  Hackathon "KI fuer nachhaltige Entwicklung"
+Klimafee - Die Klimafee fuer kleine Betriebe  -  Hackathon "KI fuer nachhaltige Entwicklung"
 Daten: Deutscher Wetterdienst (DWD), Open Data, Tageswerte KL
 
 Start:  pip install -r requirements.txt
@@ -138,7 +138,8 @@ PFEIL = {1: ":material/arrow_upward:", 0: ":material/arrow_forward:",
 # ----------------------------------------------------------------------
 TEXTE = {
     "Deutsch": {
-        "titel": "Klimarisiko-Check",
+        "titel": "Klimafee",
+        "slogan": "Die Klimafee für kleine Betriebe",
         "held_titel": "Wie wetterfest ist Ihr Betrieb?",
         "held_text": "Gemessene Wetterdaten des DWD für genau Ihren Standort, verständlich erklärt, "
                      "mit Maßnahmen und einem Bericht für Ihre Bank.",
@@ -245,7 +246,7 @@ TEXTE = {
         "bank_zahl": "{name} pro Jahr: {a} ({frueher}), {b} ({spaeter}). Risiko für uns: {risiko}.",
         "bank_massnahmen": "Diese Maßnahmen wurden uns vorgeschlagen: {liste}.",
         "bank_grenze": "Das sind Messwerte der Vergangenheit, keine Prognose und kein Gutachten.",
-        "begruessung": "Hallo! Ich habe den Klimarisiko-Check für {firma} vor mir. Soll ich "
+        "begruessung": "Hallo! Ich bin die Klimafee und habe den Klimacheck für {firma} vor mir. Soll ich "
                        "erklären, was sich verändert hat?",
         "gespraech": {"start": "🎙️ Gespräch starten", "ende": "⏹️ Gespräch beenden",
                       "verbinde": "Verbinde ...", "spricht": "Der Assistent spricht",
@@ -325,9 +326,9 @@ TEXTE = {
                         "er statistisch gesichert ist (Mann-Kendall-Test, p < 0,05; * in der "
                         "Tabelle). Anfälligkeit: Einschätzung des Teams je Bereich; bei mehreren "
                         "Bereichen zählt der am stärksten betroffene.",
-        "datei": "klimarisiko",
+        "datei": "klimafee",
         "betriebe": {},
-        "bericht": """# Klimarisiko-Check: {firma}
+        "bericht": """# Klimafee: {firma}
 
 **Standort:** {adresse}
 **Tätigkeit:** {beschreibung}
@@ -356,7 +357,8 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
 """,
     },
     "English": {
-        "titel": "Climate Risk Check",
+        "titel": "Klimafee",
+        "slogan": "The climate fairy for small businesses",
         "held_titel": "How weatherproof is your business?",
         "held_text": "Measured weather data from the German Weather Service for your exact location, "
                      "explained simply, with actions and a report for your bank.",
@@ -462,7 +464,7 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "bank_zahl": "{name} a year: {a} ({frueher}), {b} ({spaeter}). Risk for us: {risiko}.",
         "bank_massnahmen": "These actions were suggested to us: {liste}.",
         "bank_grenze": "These are past measurements, not a forecast or an expert report.",
-        "begruessung": "Hello! I have the climate risk check for {firma} in front of me. Shall I "
+        "begruessung": "Hello! I'm the Klimafee and I have the climate check for {firma} in front of me. Shall I "
                        "explain what has changed?",
         "gespraech": {"start": "🎙️ Start conversation", "ende": "⏹️ End conversation",
                       "verbinde": "Connecting ...", "spricht": "The assistant is speaking",
@@ -539,12 +541,12 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
                         "is statistically significant (Mann-Kendall test, p < 0.05; * in the "
                         "table). Vulnerability: the team's assessment for each area; with "
                         "several areas, the most exposed one counts.",
-        "datei": "climate_risk",
+        "datei": "klimafee",
         "betriebe": {"Werkhalle": "Workshop", "Lager im Freien": "Outdoor storage",
                      "Baustellen": "Construction sites", "Fuhrpark": "Vehicle fleet",
                      "Büro und Kundenräume": "Office and customer rooms",
                      "Landwirtschaft und Außenarbeit": "Farming and outdoor work"},
-        "bericht": """# Climate Risk Check: {firma}
+        "bericht": """# Klimafee: {firma}
 
 **Location:** {adresse}
 **Activity:** {beschreibung}
@@ -626,7 +628,7 @@ def verlauf_diagramm(reihe, frueher, spaeter, farbe, titel_jahr, titel_tage):
 # ----------------------------------------------------------------------
 # Oberflaeche
 # ----------------------------------------------------------------------
-st.set_page_config(page_title="Klimarisiko-Check", page_icon="🌡️", layout="wide",
+st.set_page_config(page_title="Klimafee", page_icon="🧚", layout="wide",
                    initial_sidebar_state="collapsed")
 schritt = st.session_state.setdefault("schritt", 0)     # 0 Start, 1 Standort ... 5 Bank
 dunkel = st.session_state.get("modus") == "dunkel"
@@ -680,7 +682,7 @@ SPRACH_INDEX = list(TEXTE).index(sprache)           # 0 = Deutsch, 1 = English
 KI_SPRACHE = "Deutsch" if sprache == "Deutsch" else "Englisch"   # Sprache der KI-Antwort
 with kopf:
     if schritt:
-        st.markdown(f"### 🌡️ {T['titel']}")
+        st.markdown(f"### 🧚 {T['titel']}")
 # Immer an derselben Stelle, damit ein laufendes Gespraech jeden Seitenwechsel uebersteht
 dock = st.container(key="assistent_dock")
 
@@ -844,7 +846,8 @@ if schritt > 1 and "firma" not in st.session_state:
 if schritt == 0:
     bild, jahre_start = start_streifen()
     design.start(T["held_titel"], T["held_text"], T["held_chips"], bild,
-                 T["held_streifen"].format(von=jahre_start[0], bis=jahre_start[1]) if bild else "")
+                 T["held_streifen"].format(von=jahre_start[0], bis=jahre_start[1]) if bild else "",
+                 marke=T["titel"], slogan=T["slogan"])
     st.write("")
     _, mitte, _ = st.columns([1, 1, 1])
     mitte.button(T["los"], type="primary", width="stretch", on_click=gehe, args=(1,))
