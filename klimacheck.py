@@ -17,6 +17,7 @@ import handlungsplan as hp
 import klimadaten
 import raster
 import risiko
+import simulator
 import stimme as sp
 
 
@@ -830,6 +831,11 @@ for spalte, stufe_name in zip(st.columns(3), hp.STUFEN):
 if "Landwirtschaft und Außenarbeit" in f["bereiche"]:
     st.caption("❄️ " + T["spaetfrost"])
 
+# 3b) Was waere, wenn? Massnahmen durchrechnen (simulator.py)
+szenario = simulator.zeige(
+    f, {g: kennzahlen[GEFAHREN[g][0]]["aktuell"] for g in GEFAHREN}, label_b, stufen,
+    sprache, SPRACH_INDEX, {g: GEFAHREN[g][1] for g in GEFAHREN})
+
 # Fuer die Bank zaehlen nur Investitionen und Absicherung
 fuer_bank = {k: oben + weitere for k, (oben, weitere) in stufen.items() if k != "selbst"}
 
@@ -856,7 +862,7 @@ bankpunkte = [T["bank_pruefung"].format(von=st_info["von"], bis=st_info["bis"]),
                   hp.text(x, "de", SPRACH_INDEX) for x in stufen["bank"][0])),
               T["bank_schutz"].format(liste="; ".join(
                   hp.text(x, "de", SPRACH_INDEX) for x in stufen["absichern"][0])),
-              T["vorher"], T["bank_grenze"]]
+              *szenario, T["vorher"], T["bank_grenze"]]
 bankliste = "\n".join(f"- {punkt}" for punkt in bankpunkte)
 
 st.header("🎧 " + T["assistent"])

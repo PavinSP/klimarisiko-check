@@ -34,6 +34,12 @@ Ohne KI läuft alles andere: Beschreibung von der Website oder selbst eingeben,
 Bereiche per Stichwort, Standard-Maßnahmen. Das gilt auch für die
 Online-Demo: Dort gibt es kein Ollama.
 
+## Was wäre, wenn?
+
+Unter den Maßnahmen: Kosten pro betroffenem Tag schätzen, Maßnahmen anhaken, Investition,
+Ersparnis, Amortisation und Minderung sehen (`simulator.py`). Tage aus den DWD-Daten, Kosten
+und Wirkungen sind änderbare Beispielwerte. Das Szenario geht in die Bankpunkte und den Bericht.
+
 ## Sprache (optional)
 
 - **Erzählen statt tippen:** Aufnahme in der App. Erkennung lokal mit
