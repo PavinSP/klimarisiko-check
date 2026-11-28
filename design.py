@@ -92,6 +92,9 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 .held .sonne { position: absolute; right: -60px; top: -60px; width: 240px; height: 240px; border-radius: 50%;
   background: radial-gradient(circle, rgba(253,224,71,.55), rgba(253,224,71,0) 65%); animation: sonne 30s linear infinite; }
 .held h1 { color: #fff !important; font-size: 3.1rem; line-height: 1.08; margin: 0 0 .8rem; padding: 0; }
+.held .marke { font-size: 1.05rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+         opacity: .95; margin: 0 0 .5rem; }
+.held .marke span { text-transform: none; letter-spacing: 0; font-weight: 500; opacity: .85; margin-left: .6rem; }
 .held p.unter { font-size: 1.2rem; opacity: .93; max-width: 46rem; margin: 0; }
 .held .chips { display: flex; gap: .6rem; flex-wrap: wrap; margin: 1.3rem 0 1.8rem; }
 .held .chip { background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.32); padding: .45rem 1rem;
@@ -323,12 +326,14 @@ def streifen(reihe, einheit=""):
     return f'<div class="streifen">{"".join(teile)}</div>'
 
 
-def start(titel, text, chips, streifen_html="", streifen_text=""):
+def start(titel, text, chips, streifen_html="", streifen_text="", marke="", slogan=""):
     """Startseite mit bewegtem Himmel und Waermestreifen."""
     chip_html = "".join(f'<span class="chip">{html.escape(c)}</span>' for c in chips)
     unten = (f'{streifen_html}<div class="streifen-text">{html.escape(streifen_text)}</div>'
              if streifen_html else "")
-    st.html(f'<div class="held"><div class="sonne"></div><h1>{html.escape(titel)}</h1>'
+    kopf = (f'<div class="marke">🧚 {html.escape(marke)}<span>{html.escape(slogan)}</span></div>'
+            if marke else "")
+    st.html(f'<div class="held"><div class="sonne"></div>{kopf}<h1>{html.escape(titel)}</h1>'
             f'<p class="unter">{html.escape(text)}</p><div class="chips">{chip_html}</div>'
             f'{unten}</div>')
 
