@@ -12,6 +12,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+import design
 import firma as fm
 import handlungsplan as hp
 import klimadaten
@@ -136,6 +137,23 @@ PFEIL = {1: ":material/arrow_upward:", 0: ":material/arrow_forward:",
 TEXTE = {
     "Deutsch": {
         "titel": "Klimarisiko-Check",
+        "held_titel": "Wie wetterfest ist Ihr Betrieb?",
+        "held_text": "Gemessene Wetterdaten des DWD für genau Ihren Standort, verständlich erklärt, "
+                     "mit Maßnahmen und einem Bericht für Ihre Bank.",
+        "held_chips": ["☀️ Hitze", "🌧️ Starkregen", "❄️ Frost"],
+        "held_streifen": "Jeder Streifen ist ein Jahr: Hitzetage in Würzburg {von}–{bis}. "
+                         "Blau = wenige, Rot = viele.",
+        "los": "Standort prüfen  →",
+        "schritte": ["Standort", "Betrieb", "Ergebnis", "Maßnahmen", "Bank"],
+        "zurueck": "Zurück",
+        "weiter_betrieb": "Weiter zum Betrieb",
+        "weiter_ergebnis": "Weiter zur Auswertung",
+        "weiter_massnahmen": "Was kann ich tun?",
+        "weiter_bank": "Weiter zum Bankgespräch",
+        "neuer_check": "Neuen Standort prüfen",
+        "streifen_titel": "Ihre Hitze-Streifen",
+        "streifen_text": "Jeder Streifen ist ein Jahr an Ihrem Standort ({von}–{bis}). "
+                         "Blau = wenige Hitzetage, Rot = viele. Fahren Sie mit der Maus darüber.",
         "untertitel": "Wie hat sich das Wetter an Ihrem Standort verändert und was können Sie tun?",
         "s_firma": "1 · Ihr Unternehmen",
         "suche": "Firmenname und Ort, oder Adresse",
@@ -297,6 +315,23 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
     },
     "English": {
         "titel": "Climate Risk Check",
+        "held_titel": "How weatherproof is your business?",
+        "held_text": "Measured weather data from the German Weather Service for your exact location, "
+                     "explained simply, with actions and a report for your bank.",
+        "held_chips": ["☀️ Heat", "🌧️ Heavy rain", "❄️ Frost"],
+        "held_streifen": "Each stripe is one year: hot days in Würzburg {von}–{bis}. "
+                         "Blue = few, red = many.",
+        "los": "Check your location  →",
+        "schritte": ["Location", "Business", "Result", "Actions", "Bank"],
+        "zurueck": "Back",
+        "weiter_betrieb": "On to your business",
+        "weiter_ergebnis": "Show the analysis",
+        "weiter_massnahmen": "What can I do?",
+        "weiter_bank": "On to the bank meeting",
+        "neuer_check": "Check another location",
+        "streifen_titel": "Your heat stripes",
+        "streifen_text": "Each stripe is one year at your location ({von}–{bis}). "
+                         "Blue = few hot days, red = many. Hover to see the numbers.",
         "untertitel": "How has the weather at your location changed, and what can you do?",
         "s_firma": "1 · Your company",
         "suche": "Company name and town, or address",
@@ -511,6 +546,8 @@ def verlauf_diagramm(reihe, frueher, spaeter, farbe, titel_jahr, titel_tage):
 # ----------------------------------------------------------------------
 st.set_page_config(page_title="Klimarisiko-Check", page_icon="🌡️", layout="wide",
                    initial_sidebar_state="collapsed")
+design.stil()
+schritt = st.session_state.setdefault("schritt", 0)     # 0 Start, 1 Standort ... 5 Bank
 
 kopf, wahl = st.columns([4, 1], vertical_alignment="bottom")
 with wahl:
@@ -519,7 +556,8 @@ T = TEXTE[sprache]
 SPRACH_INDEX = list(TEXTE).index(sprache)           # 0 = Deutsch, 1 = English
 KI_SPRACHE = "Deutsch" if sprache == "Deutsch" else "Englisch"   # Sprache der KI-Antwort
 with kopf:
-    st.title("🌡️ " + T["titel"])
+    if schritt:
+        st.markdown(f"### 🌡️ {T['titel']}")
 
 
 def auswahl(widget, name, label, optionen, **kwargs):
@@ -531,7 +569,6 @@ def auswahl(widget, name, label, optionen, **kwargs):
     st.session_state[name] = widget(label, optionen, key=key, **kwargs)
     return st.session_state[name]
 
-st.markdown(T["untertitel"])
 
 
 def feld(widget, ablage, name, label, **kwargs):
@@ -552,10 +589,41 @@ def waehle(treffer):
     st.session_state["firma"] = {
         **treffer, "uid": neue_uid(), "neu": True,
         "firmenname": treffer["name"] if treffer["ist_firma"] else ""}
+    st.session_state["schritt"] = 2
 
 
 def andere_firma():
     st.session_state.pop("firma", None)
+    st.session_state["schritt"] = 1
+
+
+def gehe(n):
+    st.session_state["schritt"] = n
+
+
+def navigation(zurueck=None, weiter=None, weiter_text="", gesperrt=False, weiter_aktion=None):
+    """Zurueck links, Weiter rechts. Weiter fuehrt zum naechsten Schritt."""
+    st.write("")
+    links, _, rechts = st.columns([1, 2, 1])
+    if zurueck is not None:
+        links.button("← " + T["zurueck"], on_click=gehe, args=(zurueck,), width="stretch",
+                     key=f"zurueck_{schritt}")
+    if weiter is not None:
+        rechts.button(weiter_text + "  →", type="primary", width="stretch", disabled=gesperrt,
+                      on_click=weiter_aktion or gehe, args=() if weiter_aktion else (weiter,),
+                      key=f"weiter_{schritt}")
+
+
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def start_streifen():
+    """Hitzetage in Wuerzburg fuer die Startseite; leer, solange das Raster noch laedt."""
+    if not (raster.CACHE / "meta.json").exists():
+        return "", None
+    try:
+        _, df = raster.jahreswerte(49.7913, 9.9534)
+    except Exception:
+        return "", None
+    return design.streifen(df["hitzetage"], "Hitzetage"), (int(df.index.min()), int(df.index.max()))
 
 
 def verstehe(f):
@@ -589,9 +657,24 @@ def verstehe(f):
              erkannt_fuer=beschreibung, neu=False)
 
 
+if schritt > 1 and "firma" not in st.session_state:
+    schritt = st.session_state["schritt"] = 1
+
+# Schritt 0: Startseite
+if schritt == 0:
+    bild, jahre_start = start_streifen()
+    design.start(T["held_titel"], T["held_text"], T["held_chips"], bild,
+                 T["held_streifen"].format(von=jahre_start[0], bis=jahre_start[1]) if bild else "")
+    st.write("")
+    _, mitte, _ = st.columns([1, 1, 1])
+    mitte.button(T["los"], type="primary", width="stretch", on_click=gehe, args=(1,))
+    st.stop()
+
+design.schritte(schritt, T["schritte"])
+
 # Schritt 1: Firma suchen
-st.subheader(T["s_firma"])
-if "firma" not in st.session_state:
+if schritt == 1:
+    st.subheader(T["s_firma"].split("· ")[-1])
     frage = feld(st.text_input, st.session_state.setdefault("suchfeld", {}), "text", T["suche"],
                  placeholder=T["suche_beispiel"], live="500ms")
     st.caption(T["datenschutz"])
@@ -607,86 +690,100 @@ if "firma" not in st.session_state:
             zeichen = "🏢" if v["ist_firma"] else "📍"
             st.button(f"{zeichen} **{v['name']}** · {v['adresse']}", key=f"v{i}_{v['osm']}",
                       width="stretch", on_click=waehle, args=(v,))
+    navigation(0, 2 if "firma" in st.session_state else None, T["weiter_betrieb"])
     st.stop()
 
 f = st.session_state["firma"]
-links, rechts = st.columns([3, 2])
-with links:
-    feld(st.text_input, f, "firmenname", T["name"])
-    st.markdown(f"📍 {f['adresse'] or f['name']}")
-    st.button(T["aendern"], icon=":material/search:", on_click=andere_firma)
-    with st.expander(T["korrigieren"]):
-        eingabe = feld(st.text_input, f, "koordinaten", T["koordinaten"])
-        if eingabe.strip():
-            try:
-                breite, laenge = (float(x) for x in eingabe.split(","))
-                assert 47 <= breite <= 56 and 5 <= laenge <= 16
-                f["lat"], f["lon"] = breite, laenge
-            except (ValueError, AssertionError):
-                st.warning(T["koordinaten_fehler"])
-karte_platz = rechts.empty()
-
-# Schritt 2: Betrieb verstehen, frei aenderbar
-st.subheader(T["s_betrieb"])
-if f["neu"]:
-    with st.spinner(T["verstehen"]):
-        verstehe(f)
-
-w1, w2 = st.columns([4, 1], vertical_alignment="bottom")
-with w1:
-    feld(st.text_input, f, "website", T["website"])
-if w2.button(T["lesen"], width="stretch", disabled=not f["website"].strip()):
-    f.update(neu=True, uid=neue_uid())
-    st.rerun()
-if sp.eingabe_moeglich():
-    aufnahme = st.audio_input(T["sprechen"], key=f"aufnahme_{f['uid']}_{sprache}")
-    if not sp.erkennung_lokal():
-        st.caption(T["stimme_online"])
-    if aufnahme is not None:
-        with st.spinner(T["zuhoeren"]):
-            gesagt = sp.transkribiere(aufnahme.getvalue())
-        if gesagt is None:
-            st.warning(T["stimme_fehler"])
-        elif not gesagt:
-            st.warning(T["nichts_verstanden"])
-        else:
-            # Automatisch erzeugten Text ersetzen, eigenen Text ergaenzen
-            ersetzt = f["quelle"] in ("quelle_ki", "quelle_web") or not f["beschreibung"].strip()
-            text = gesagt if ersetzt else f"{f['beschreibung'].strip()} {gesagt}"
-            gefunden = fm.bereiche_erkennen(text)
-            modell = fm.ki_modell()
-            if modell:
+if schritt == 2:
+    links, rechts = st.columns([3, 2])
+    with links:
+        feld(st.text_input, f, "firmenname", T["name"])
+        st.markdown(f"📍 {f['adresse'] or f['name']}")
+        st.button(T["aendern"], icon=":material/search:", on_click=andere_firma)
+        with st.expander(T["korrigieren"]):
+            eingabe = feld(st.text_input, f, "koordinaten", T["koordinaten"])
+            if eingabe.strip():
                 try:
-                    with st.spinner(T["verstehen"]):
-                        gefunden += fm.ki_profil(modell, f["firmenname"], f["adresse"], "",
-                                                 text, KI_SPRACHE)[1]
-                except Exception:
-                    pass
-            f.update(beschreibung=text, erkannt_fuer=text, quelle="quelle_stimme",
-                     bereiche=list(dict.fromkeys(gefunden)) or f["bereiche"], uid=neue_uid())
-            st.rerun()
+                    breite, laenge = (float(x) for x in eingabe.split(","))
+                    assert 47 <= breite <= 56 and 5 <= laenge <= 16
+                    f["lat"], f["lon"] = breite, laenge
+                except (ValueError, AssertionError):
+                    st.warning(T["koordinaten_fehler"])
+    karte_platz = rechts.empty()
 
-feld(st.text_area, f, "beschreibung", T["beschreibung"],
-     placeholder=T["beschreibung_beispiel"], height=100)
-if f["quelle"]:
-    st.caption(T[f["quelle"]])
+    # Schritt 2: Betrieb verstehen, frei aenderbar
+    st.subheader(T["s_betrieb"].split("· ")[-1])
+    if f["neu"]:
+        with st.spinner(T["verstehen"]):
+            verstehe(f)
 
-if f["beschreibung"] != f["erkannt_fuer"]:              # Nutzer hat den Text geaendert
-    gefunden = fm.bereiche_erkennen(f["beschreibung"])
-    modell = fm.ki_modell()
-    if modell and f["beschreibung"].strip():
-        # Stichworte finden nur Woerter; die KI versteht auch "Holz im Hof" als Lager im Freien
-        try:
-            with st.spinner(T["verstehen"]):
-                gefunden = list(dict.fromkeys(gefunden + fm.ki_profil(
-                    modell, f["firmenname"], f["adresse"], "", f["beschreibung"], KI_SPRACHE)[1]))
-        except Exception:
-            pass
-    f.update(erkannt_fuer=f["beschreibung"], quelle="", bereiche=gefunden or f["bereiche"], uid=neue_uid())
-    st.rerun()
+    w1, w2 = st.columns([4, 1], vertical_alignment="bottom")
+    with w1:
+        feld(st.text_input, f, "website", T["website"])
+    if w2.button(T["lesen"], width="stretch", disabled=not f["website"].strip()):
+        f.update(neu=True, uid=neue_uid())
+        st.rerun()
+    if sp.eingabe_moeglich():
+        aufnahme = st.audio_input(T["sprechen"], key=f"aufnahme_{f['uid']}_{sprache}")
+        if not sp.erkennung_lokal():
+            st.caption(T["stimme_online"])
+        if aufnahme is not None:
+            with st.spinner(T["zuhoeren"]):
+                gesagt = sp.transkribiere(aufnahme.getvalue())
+            if gesagt is None:
+                st.warning(T["stimme_fehler"])
+            elif not gesagt:
+                st.warning(T["nichts_verstanden"])
+            else:
+                # Automatisch erzeugten Text ersetzen, eigenen Text ergaenzen
+                ersetzt = f["quelle"] in ("quelle_ki", "quelle_web") or not f["beschreibung"].strip()
+                text = gesagt if ersetzt else f"{f['beschreibung'].strip()} {gesagt}"
+                gefunden = fm.bereiche_erkennen(text)
+                modell = fm.ki_modell()
+                if modell:
+                    try:
+                        with st.spinner(T["verstehen"]):
+                            gefunden += fm.ki_profil(modell, f["firmenname"], f["adresse"], "",
+                                                     text, KI_SPRACHE)[1]
+                    except Exception:
+                        pass
+                f.update(beschreibung=text, erkannt_fuer=text, quelle="quelle_stimme",
+                         bereiche=list(dict.fromkeys(gefunden)) or f["bereiche"], uid=neue_uid())
+                st.rerun()
 
-feld(st.multiselect, f, "bereiche", T["bereiche"], options=list(MASSNAHMEN),
-     placeholder=T["auswahl"], format_func=lambda b: T["betriebe"].get(b, b))
+    feld(st.text_area, f, "beschreibung", T["beschreibung"],
+         placeholder=T["beschreibung_beispiel"], height=100)
+    if f["quelle"]:
+        st.caption(T[f["quelle"]])
+
+    if f["beschreibung"] != f["erkannt_fuer"]:              # Nutzer hat den Text geaendert
+        gefunden = fm.bereiche_erkennen(f["beschreibung"])
+        modell = fm.ki_modell()
+        if modell and f["beschreibung"].strip():
+            # Stichworte finden nur Woerter; die KI versteht auch "Holz im Hof" als Lager im Freien
+            try:
+                with st.spinner(T["verstehen"]):
+                    gefunden = list(dict.fromkeys(gefunden + fm.ki_profil(
+                        modell, f["firmenname"], f["adresse"], "", f["beschreibung"], KI_SPRACHE)[1]))
+            except Exception:
+                pass
+        f.update(erkannt_fuer=f["beschreibung"], quelle="", bereiche=gefunden or f["bereiche"], uid=neue_uid())
+        st.rerun()
+
+    feld(st.multiselect, f, "bereiche", T["bereiche"], options=list(MASSNAHMEN),
+         placeholder=T["auswahl"], format_func=lambda b: T["betriebe"].get(b, b))
+    with karte_platz.container():
+        st.map(pd.DataFrame({"lat": [f["lat"]], "lon": [f["lon"]]}), color="#e0621f", size=500,
+               zoom=11, height=260)
+        st.caption(T["punkte"])
+    if not f["bereiche"]:
+        st.info(T["bereiche_fehlen"])
+    navigation(1, 3, T["weiter_ergebnis"], gesperrt=not f["bereiche"])
+    st.stop()
+
+ort_name = f["firmenname"].strip() or f["name"]
+st.markdown(f"📍 **{ort_name}** · {f['adresse'] or f['name']}  ·  "
+            + ", ".join(T["betriebe"].get(x, x) for x in f["bereiche"]))
 
 with st.sidebar:
     st.header(T["einstellungen"])
@@ -705,13 +802,9 @@ except Exception as fehler:
     st.error(T["fehler"].format(fehler=fehler))
     st.stop()
 
-with karte_platz.container():
-    st.map(pd.DataFrame({"lat": [lat], "lon": [lon]}), color="#e0621f", size=500,
-           zoom=11, height=260)
-    st.caption(T["punkte"])
-
 if not f["bereiche"]:
     st.info(T["bereiche_fehlen"])
+    navigation(2)
     st.stop()
 
 kennzahlen = klimadaten.zusammenfassung(jahre, frueher, spaeter)["kennzahlen"]
@@ -748,34 +841,55 @@ def werte(g):
 bewertungen = risiko.bewerte(kennzahlen, f["bereiche"])
 nach_gefahr = {b["gefahr"]: b for b in bewertungen}
 
-# 1) Das Wichtigste in einem Satz
-top = bewertungen[0]
-if top["bewertung"] != "niedrig":
-    a, b = werte(top["gefahr"])
-    st.info("#### " + T["fazit_risiko"].format(
-        symbol=GEFAHREN[top["gefahr"]][1], name=T["namen"][GEFAHREN[top["gefahr"]][0]],
-        risiko=T["stufe"][top["bewertung"]], a=zahlen(a, b)[0], b=zahlen(a, b)[1]))
-else:
-    st.info("#### " + T["fazit_niedrig"])
-st.caption(T["quelle"].format(von=st_info["von"], bis=st_info["bis"]))
-if min(n_a, n_b) < 25:
-    st.caption(T["wenig_jahre"].format(n_a=n_a, n_b=n_b))
+# ======================= Schritt 3: Ergebnis =======================
+if schritt == 3:
+    # 1) Das Wichtigste in einem Satz
+    top = bewertungen[0]
+    if top["bewertung"] != "niedrig":
+        a, b = werte(top["gefahr"])
+        st.info("#### " + T["fazit_risiko"].format(
+            symbol=GEFAHREN[top["gefahr"]][1], name=T["namen"][GEFAHREN[top["gefahr"]][0]],
+            risiko=T["stufe"][top["bewertung"]], a=zahlen(a, b)[0], b=zahlen(a, b)[1]))
+    else:
+        st.info("#### " + T["fazit_niedrig"])
+    st.caption(T["quelle"].format(von=st_info["von"], bis=st_info["bis"]))
+    if min(n_a, n_b) < 25:
+        st.caption(T["wenig_jahre"].format(n_a=n_a, n_b=n_b))
 
-# 2) Drei Karten: Label = Risiko (Farbe) und Trendrichtung (Pfeil)
-st.caption(T["pro_jahr"])
-for karte, (g, (spalte, symbol, farbe)) in zip(st.columns(3), GEFAHREN.items()):
-    a, b = werte(g)
-    bw = nach_gefahr[g]
-    with karte.container(border=True):
-        st.subheader(f"{symbol} {T['namen'][spalte]}")
-        st.badge(T["risiko"][bw["bewertung"]], color=RISIKO_FARBE[bw["bewertung"]],
-                 icon=PFEIL[bw["richtung"]])
-        st.altair_chart(vergleich_diagramm(a, b, label_a, label_b, farbe, *zahlen(a, b)),
-                        width="stretch")
-        st.caption(T["regel"][g].format(hitze=f"{hitze_grenze:g}", regen=f"{regen_grenze:g}"))
+    # 2) Drei Karten: Label = Risiko (Farbe) und Trendrichtung (Pfeil)
+    st.caption(T["pro_jahr"])
+    for karte, (g, (spalte, symbol, farbe)) in zip(st.columns(3), GEFAHREN.items()):
+        a, b = werte(g)
+        bw = nach_gefahr[g]
+        with karte.container(border=True):
+            st.subheader(f"{symbol} {T['namen'][spalte]}")
+            st.badge(T["risiko"][bw["bewertung"]], color=RISIKO_FARBE[bw["bewertung"]],
+                     icon=PFEIL[bw["richtung"]])
+            st.altair_chart(vergleich_diagramm(a, b, label_a, label_b, farbe, *zahlen(a, b)),
+                            width="stretch")
+            st.caption(T["regel"][g].format(hitze=f"{hitze_grenze:g}", regen=f"{regen_grenze:g}"))
 
+    st.subheader("🌡️ " + T["streifen_titel"])
+    st.html(design.streifen(jahre["hitzetage"], T["namen"]["hitzetage"]))
+    st.caption(T["streifen_text"].format(von=st_info["von"], bis=st_info["bis"]))
+
+    # 5) Verlauf
+    st.header("📊 " + T["verlauf"])
+    gewaehlt = auswahl(
+        st.radio, "verlauf", T["verlauf"], list(GEFAHREN), horizontal=True,
+        label_visibility="collapsed",
+        format_func=lambda g: f"{GEFAHREN[g][1]} {T['namen'][GEFAHREN[g][0]]}")
+    kennzahl = GEFAHREN[gewaehlt][0]
+    st.altair_chart(verlauf_diagramm(jahre[kennzahl], frueher, spaeter,
+                                     GEFAHREN[gewaehlt][2], T["jahr"], T["tage"]), width="stretch")
+    t = kennzahlen[kennzahl]["trend"]
+    st.caption(T["verlauf_hilfe"].format(frueher=label_a, spaeter=label_b) + " " + (
+        T["trend"].format(von=frueher[0], bis=spaeter[1], wert=zahl(t["pro_jahrzehnt"], True),
+                          sig=T["trend_sig"][t["signifikant"]]) if t else T["trend_fehlt"]))
+    navigation(2, 4, T["weiter_massnahmen"])
+
+# ======================= Massnahmen berechnen (Schritt 4 und Bericht) ===============
 # 3) Massnahmen in drei Stufen
-st.header("✅ " + T["tun"])
 rangfolge = [b["gefahr"] for b in bewertungen]
 stufen = hp.plan(f["bereiche"], rangfolge, VORRANG)
 selbst = stufen["selbst"][0]
@@ -784,22 +898,14 @@ texte = {id(x): hp.text(x, "de", SPRACH_INDEX) for x in selbst}
 # Kosten, Programme und Versicherungen bleiben feste, gepruefte Texte.
 gefahren_selbst = [x["gefahr"] for x in selbst]
 modell = fm.ki_modell()
-if (modell and f["beschreibung"].strip() and "alle" not in gefahren_selbst
-        and len(set(gefahren_selbst)) == len(gefahren_selbst)):
+ki_moeglich = bool(modell and f["beschreibung"].strip() and "alle" not in gefahren_selbst
+        and len(set(gefahren_selbst)) == len(gefahren_selbst))
+if ki_moeglich:
     auftrag = (modell, f["beschreibung"].strip(),
                tuple((x["gefahr"], texte[id(x)]) for x in selbst), KI_SPRACHE)
     fertig = f.setdefault("ki", {})
-    if auftrag not in fertig and st.button(T["ki_knopf"], type="primary"):
-        try:
-            with st.spinner(T["ki_laeuft"]):
-                fertig[auftrag] = fm.ki_massnahmen(*auftrag)
-        except Exception:
-            st.warning(T["ki_fehler"])
-        else:
-            st.rerun()
     if auftrag in fertig:
         texte = {id(x): fertig[auftrag].get(x["gefahr"], texte[id(x)]) for x in selbst}
-        st.caption(T["ki_hinweis"])
 
 
 def zeige(x, eigener_text=None):
@@ -814,21 +920,34 @@ def zeige(x, eigener_text=None):
         st.caption("  \n".join(zeilen))
 
 
-for spalte, stufe_name in zip(st.columns(3), hp.STUFEN):
-    oben, weitere = stufen[stufe_name]
-    with spalte.container(border=True, height="stretch"):
-        st.subheader(T["stufe_titel"][stufe_name])
-        st.caption(T["stufe_hilfe"][stufe_name])
-        for x in oben:
-            zeige(x, texte.get(id(x)) if stufe_name == "selbst" else None)
-        if weitere:
-            with st.expander(T["weitere"].format(n=len(weitere))):
-                for x in weitere:
-                    zeige(x)
-        if stufe_name == "bank":
-            st.caption("ℹ️ " + T["vorher"])
-if "Landwirtschaft und Außenarbeit" in f["bereiche"]:
-    st.caption("❄️ " + T["spaetfrost"])
+if schritt == 4:
+    st.header("✅ " + T["tun"])
+    if ki_moeglich and auftrag not in fertig and st.button(T["ki_knopf"], type="primary"):
+        try:
+            with st.spinner(T["ki_laeuft"]):
+                fertig[auftrag] = fm.ki_massnahmen(*auftrag)
+        except Exception:
+            st.warning(T["ki_fehler"])
+        else:
+            st.rerun()
+    if ki_moeglich and auftrag in fertig:
+        st.caption(T["ki_hinweis"])
+    for spalte, stufe_name in zip(st.columns(3), hp.STUFEN):
+        oben, weitere = stufen[stufe_name]
+        with spalte.container(border=True, height="stretch"):
+            st.subheader(T["stufe_titel"][stufe_name])
+            st.caption(T["stufe_hilfe"][stufe_name])
+            for x in oben:
+                zeige(x, texte.get(id(x)) if stufe_name == "selbst" else None)
+            if weitere:
+                with st.expander(T["weitere"].format(n=len(weitere))):
+                    for x in weitere:
+                        zeige(x)
+            if stufe_name == "bank":
+                st.caption("ℹ️ " + T["vorher"])
+    if "Landwirtschaft und Außenarbeit" in f["bereiche"]:
+        st.caption("❄️ " + T["spaetfrost"])
+    navigation(3, 5, T["weiter_bank"])
 
 # Fuer die Bank zaehlen nur Investitionen und Absicherung
 fuer_bank = {k: oben + weitere for k, (oben, weitere) in stufen.items() if k != "selbst"}
@@ -841,6 +960,10 @@ def bank_zeile(x):
             teile.append(hp.text(x, feld, SPRACH_INDEX))
     return " – ".join(teile)
 
+
+# ======================= Schritt 5: Bank und Bericht =======================
+if schritt != 5:
+    st.stop()
 
 # 4) Erklaeren lassen: Sprachassistent und Leitfaden fuer die Bank
 firmenname = f["firmenname"].strip() or f["adresse"] or f["name"]
@@ -858,6 +981,11 @@ bankpunkte = [T["bank_pruefung"].format(von=st_info["von"], bis=st_info["bis"]),
                   hp.text(x, "de", SPRACH_INDEX) for x in stufen["absichern"][0])),
               T["vorher"], T["bank_grenze"]]
 bankliste = "\n".join(f"- {punkt}" for punkt in bankpunkte)
+
+st.header("🏦 " + T["bank"])
+with st.container(border=True):
+    st.markdown(bankliste)
+download_platz = st.empty()
 
 st.header("🎧 " + T["assistent"])
 agent = sp.einstellung("ELEVENLABS_AGENT_ID")
@@ -877,22 +1005,6 @@ if agent:
     st.caption(T["assistent_hinweis"])
 else:
     st.caption(T["assistent_fehlt"])
-with st.expander("🏦 " + T["bank"]):
-    st.markdown(bankliste)
-
-# 5) Verlauf
-st.header("📊 " + T["verlauf"])
-gewaehlt = auswahl(
-    st.radio, "verlauf", T["verlauf"], list(GEFAHREN), horizontal=True,
-    label_visibility="collapsed",
-    format_func=lambda g: f"{GEFAHREN[g][1]} {T['namen'][GEFAHREN[g][0]]}")
-kennzahl = GEFAHREN[gewaehlt][0]
-st.altair_chart(verlauf_diagramm(jahre[kennzahl], frueher, spaeter,
-                                 GEFAHREN[gewaehlt][2], T["jahr"], T["tage"]), width="stretch")
-t = kennzahlen[kennzahl]["trend"]
-st.caption(T["verlauf_hilfe"].format(frueher=label_a, spaeter=label_b) + " " + (
-    T["trend"].format(von=frueher[0], bis=spaeter[1], wert=zahl(t["pro_jahrzehnt"], True),
-                      sig=T["trend_sig"][t["signifikant"]]) if t else T["trend_fehlt"]))
 
 # 6) Bericht und Details
 def trend_text(t):
@@ -922,8 +1034,8 @@ bericht = T["bericht"].format(
         for k, liste_ in fuer_bank.items() if liste_) + f"\n\n_{T['vorher']}_")
 bericht += f"\n## {T['bank']}\n\n{bankliste}\n\n{T['checkliste']}"
 dateiname = re.sub(r"\W+", "_", firmenname.lower()).strip("_")
-st.download_button(T["download"], bericht, type="primary",
-                   file_name=f"{T['datei']}_{dateiname}.md")
+download_platz.download_button(T["download"], bericht, type="primary",
+                               file_name=f"{T['datei']}_{dateiname}.md")
 
 with st.expander(T["details"]):
     st.dataframe(anzeige, width="stretch")
@@ -931,3 +1043,5 @@ with st.expander(T["details"]):
     st.caption(T["methode"].format(
         zelle=f"{st_info['zeile']}/{st_info['spalte']}", von=st_info["von"], bis=st_info["bis"],
         n_a=n_a, n_b=n_b))
+
+navigation(4, 1, T["neuer_check"], weiter_aktion=andere_firma)
