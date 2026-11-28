@@ -20,9 +20,27 @@ STIL = """<style>
 @keyframes sonne { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
 [data-testid="stHeader"] { background: transparent; }
+/* Streamlit Cloud legt eine Werkzeugleiste (Share, Stern, GitHub) ueber die Kopfzeile und
+   verdeckt DE/EN. Sie wird ausgeblendet; die Schalter liegen ausserdem tiefer. */
+[data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {
+  visibility: hidden !important; pointer-events: none !important; }
+.st-key-umschalter { position: relative; z-index: 1002; margin-top: .6rem; }
+/* Startbild */
+@keyframes feeschweben { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-14px) rotate(2deg); } }
+@keyframes glitzer { 0%, 100% { opacity: .15; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.1); } }
+.intro { text-align: center; padding: 6vh 1rem 1rem; animation: einblenden .8s ease-out both; }
+.intro .logo { width: 190px; height: 190px; animation: feeschweben 5s ease-in-out infinite;
+  filter: drop-shadow(0 18px 28px rgba(15,118,110,.35)); }
+.intro h1 { font-size: 4rem; margin: .6rem 0 .2rem; color: #0f766e; letter-spacing: -.02em; }
+.intro .tagline { font-size: 1.4rem; opacity: .85; margin: 0 0 1.4rem; }
+.intro .funken { position: relative; height: 0; }
+.intro .funken span { position: absolute; font-size: 1.6rem; animation: glitzer 3s ease-in-out infinite; }
+.kopflogo { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.5rem; }
+.kopflogo img { width: 42px; height: 42px; }
+.kopflogo small { font-weight: 400; font-size: .85rem; opacity: .7; display: block; margin-top: -.25rem; }
 .stApp { isolation: isolate; }
 .stApp::before, .stApp::after { content: ""; position: fixed; pointer-events: none; z-index: -1; }
-[data-testid="stMainBlockContainer"] { max-width: 1200px; padding-top: 2rem; padding-bottom: 7rem; }
+[data-testid="stMainBlockContainer"] { max-width: 1200px; padding-top: 3rem; padding-bottom: 7rem; }
 @keyframes seite0 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
 @keyframes seite1 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
 @keyframes seite2 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
@@ -237,6 +255,41 @@ STIL += """<style>
 .st-key-umschalter [data-testid="stElementContainer"] { width: auto !important; }
 .st-key-umschalter button { padding: .15rem .8rem !important; min-height: 2rem !important; font-weight: 600; }
 </style>"""
+
+
+def logo_url():
+    """Das Klimafee-Logo (Blatt mit Feenfluegeln und Funkeln) als Bild-Adresse."""
+    svg = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'>"
+           "<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>"
+           "<stop offset='0' stop-color='#0f766e'/><stop offset='1' stop-color='#34d399'/></linearGradient></defs>"
+           "<circle cx='60' cy='60' r='58' fill='url(#g)'/>"
+           "<ellipse cx='38' cy='46' rx='21' ry='11' transform='rotate(-35 38 46)' fill='#ffffff' opacity='.88'/>"
+           "<ellipse cx='82' cy='46' rx='21' ry='11' transform='rotate(35 82 46)' fill='#ffffff' opacity='.88'/>"
+           "<ellipse cx='42' cy='66' rx='15' ry='8' transform='rotate(28 42 66)' fill='#ffffff' opacity='.6'/>"
+           "<ellipse cx='78' cy='66' rx='15' ry='8' transform='rotate(-28 78 66)' fill='#ffffff' opacity='.6'/>"
+           "<path d='M60 34 C80 52 80 84 60 102 C40 84 40 52 60 34Z' fill='#d9f99d' stroke='#ffffff' stroke-width='2.5'/>"
+           "<path d='M60 46 V96' stroke='#0f766e' stroke-width='2.6' stroke-linecap='round'/>"
+           "<path d='M60 62 L49 54 M60 74 L48 66 M60 62 L71 54 M60 74 L72 66' stroke='#0f766e' stroke-width='2' stroke-linecap='round'/>"
+           "<path d='M98 20 l3.4 9 9 3.4 -9 3.4 -3.4 9 -3.4 -9 -9 -3.4 9 -3.4z' fill='#fde68a'/>"
+           "<path d='M22 30 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z' fill='#fef9c3'/></svg>")
+    return _svg_url(svg)[5:-2]          # nur die Adresse ohne url("...")
+
+
+def logo_img(klasse="logo"):
+    return f'<img class="{klasse}" alt="Klimafee" src="{logo_url()}">'
+
+
+def intro(name, tagline, knopf_hinweis=""):
+    """Startbild: schwebendes Logo, Name und Leitsatz."""
+    funken = "".join(f'<span style="left:{x}%;top:{y}px;animation-delay:{d}s">✨</span>'
+                     for x, y, d in [(30, -150, 0), (68, -170, .8), (22, -60, 1.6), (76, -80, 2.2)])
+    st.html(f'<div class="intro"><div class="funken">{funken}</div>{logo_img()}'
+            f'<h1>{html.escape(name)}</h1><p class="tagline">{html.escape(tagline)}</p></div>')
+
+
+def kopf(name, tagline):
+    st.html(f'<div class="kopflogo">{logo_img("")}<div>{html.escape(name)}'
+            f'<small>{html.escape(tagline)}</small></div></div>')
 
 
 def stil(schritt=0, dunkel=False, streifen_farben=None):

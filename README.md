@@ -1,4 +1,4 @@
-# Klimarisiko-Check für den Standort
+# Klimafee
 
 Hackathon "KI für nachhaltige Entwicklung" (Würzburg, 28.11.2026), Hyko-Thema 6.
 

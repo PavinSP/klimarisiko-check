@@ -138,7 +138,9 @@ PFEIL = {1: ":material/arrow_upward:", 0: ":material/arrow_forward:",
 # ----------------------------------------------------------------------
 TEXTE = {
     "Deutsch": {
-        "titel": "Klimarisiko-Check",
+        "titel": "Klimafee",
+        "tagline": "Die Klimafee für kleine Betriebe",
+        "intro_los": "Los geht's  →",
         "held_titel": "Wie wetterfest ist Ihr Betrieb?",
         "held_text": "Gemessene Wetterdaten des DWD für genau Ihren Standort, verständlich erklärt, "
                      "mit Maßnahmen und einem Bericht für Ihre Bank.",
@@ -164,7 +166,7 @@ TEXTE = {
                           "und sage, dass es mit 'Was kann ich tun?' weitergeht.",
         "weiter_bank": "Weiter zum Bankgespräch",
         "neuer_check": "Neuen Standort prüfen",
-        "begruessung_start": "Hallo! Ich bin Ihre Klima-Assistentin. Ich erkläre Ihnen gern, was "
+        "begruessung_start": "Hallo! Ich bin die Klimafee. Ich erkläre Ihnen gern, was "
                              "Sie hier sehen, und begleite Sie Schritt für Schritt. Womit fange ich an?",
         "seiten": [
             "Startseite. Der Nutzer sieht die Frage 'Wie wetterfest ist Ihr Betrieb?' und Wärmestreifen: "
@@ -356,7 +358,9 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
 """,
     },
     "English": {
-        "titel": "Climate Risk Check",
+        "titel": "Klimafee",
+        "tagline": "The climate fairy for small businesses",
+        "intro_los": "Let's go  →",
         "held_titel": "How weatherproof is your business?",
         "held_text": "Measured weather data from the German Weather Service for your exact location, "
                      "explained simply, with actions and a report for your bank.",
@@ -382,7 +386,7 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
                           "say that 'What can I do?' is the next step.",
         "weiter_bank": "On to the bank meeting",
         "neuer_check": "Check another location",
-        "begruessung_start": "Hello! I'm your climate assistant. I'm happy to explain what you see "
+        "begruessung_start": "Hello! I'm the Klimafee, your climate fairy. I'm happy to explain what you see "
                              "here and guide you step by step. Where shall we start?",
         "seiten": [
             "Start page. The user sees the question 'How weatherproof is your business?' and warming "
@@ -626,22 +630,33 @@ def verlauf_diagramm(reihe, frueher, spaeter, farbe, titel_jahr, titel_tage):
 # ----------------------------------------------------------------------
 # Oberflaeche
 # ----------------------------------------------------------------------
-st.set_page_config(page_title="Klimarisiko-Check", page_icon="🌡️", layout="wide",
+st.set_page_config(page_title="Klimafee", page_icon="🧚", layout="wide",
                    initial_sidebar_state="collapsed")
 schritt = st.session_state.setdefault("schritt", 0)     # 0 Start, 1 Standort ... 5 Bank
 dunkel = st.session_state.get("modus") == "dunkel"
 TEXTFARBE = "#e3efec" if dunkel else "#191919"          # Werte und Linien in den Diagrammen
 
 
-@st.cache_data(ttl=24 * 3600, show_spinner=False)
+_wuerzburg = {}
+
+
+def wuerzburg_hitze():
+    """Hitzetage Wuerzburg fuer Startseite und Hintergrund. Nur Erfolge werden gemerkt:
+    solange das Raster beim ersten Start noch laedt, bleibt das Ergebnis leer und wird
+    beim naechsten Seitenaufruf neu versucht."""
+    if "reihe" not in _wuerzburg:
+        if not (raster.CACHE / "meta.json").exists():
+            return None
+        try:
+            _wuerzburg["reihe"] = raster.jahreswerte(49.7913, 9.9534)[1]["hitzetage"]
+        except Exception:
+            return None
+    return _wuerzburg["reihe"]
+
+
 def hintergrund_farben():
-    """Farben der Wuerzburger Waermestreifen fuer den Streifen-Hintergrund."""
-    if not (raster.CACHE / "meta.json").exists():
-        return []
-    try:
-        return design.farben(raster.jahreswerte(49.7913, 9.9534)[1]["hitzetage"])
-    except Exception:
-        return []
+    reihe = wuerzburg_hitze()
+    return design.farben(reihe) if reihe is not None else []
 
 
 design.stil(schritt, dunkel, hintergrund_farben())
@@ -680,7 +695,7 @@ SPRACH_INDEX = list(TEXTE).index(sprache)           # 0 = Deutsch, 1 = English
 KI_SPRACHE = "Deutsch" if sprache == "Deutsch" else "Englisch"   # Sprache der KI-Antwort
 with kopf:
     if schritt:
-        st.markdown(f"### 🌡️ {T['titel']}")
+        design.kopf(T["titel"], T["tagline"])
 # Immer an derselben Stelle, damit ein laufendes Gespraech jeden Seitenwechsel uebersteht
 dock = st.container(key="assistent_dock")
 
@@ -794,16 +809,12 @@ def assistent_zeigen(wetter="", massnahmen_liste="", bank=""):
             kontext="\n".join(teile), bei_antwort=stimme_antwort if schritt == 4 else None)
 
 
-@st.cache_data(ttl=24 * 3600, show_spinner=False)
 def start_streifen():
     """Hitzetage in Wuerzburg fuer die Startseite; leer, solange das Raster noch laedt."""
-    if not (raster.CACHE / "meta.json").exists():
+    reihe = wuerzburg_hitze()
+    if reihe is None:
         return "", None
-    try:
-        _, df = raster.jahreswerte(49.7913, 9.9534)
-    except Exception:
-        return "", None
-    return design.streifen(df["hitzetage"], "Hitzetage"), (int(df.index.min()), int(df.index.max()))
+    return design.streifen(reihe, "Hitzetage"), (int(reihe.index.min()), int(reihe.index.max()))
 
 
 def verstehe(f):
@@ -839,6 +850,14 @@ def verstehe(f):
 
 if schritt > 1 and "firma" not in st.session_state:
     schritt = st.session_state["schritt"] = 1
+
+# Intro: Logo, Name und Leitsatz, einmal je Besuch
+if schritt == 0 and not st.session_state.get("intro"):
+    design.intro(T["titel"], T["tagline"])
+    _, mitte, _ = st.columns([1, 1, 1])
+    mitte.button(T["intro_los"], type="primary", width="stretch", key="intro_los",
+                 on_click=lambda: st.session_state.update(intro=True))
+    st.stop()
 
 # Schritt 0: Startseite
 if schritt == 0:
