@@ -5,13 +5,13 @@ Jede Figur ist ein SVG mit demselben Gesicht. Der Mund folgt der Lautstaerke des
 Agenten (CSS-Variable --mund), ein Ring zeigt, wann zugehoert wird (--ein).
 Zustaende ueber data-zustand: ruhe, verbinde, hoert, spricht.
 
-Auswahl in .streamlit/secrets.toml:  KLIMA_FIGUR = "wolke"
+Auswahl in .streamlit/secrets.toml:  KLIMA_FIGUR = "erde"
 Vorschau aller Figuren:              streamlit run figuren_vorschau.py
 """
 
 import json
 
-STANDARD = "wolke"
+STANDARD = "erde"
 
 
 def _gesicht(x, y, s=1.0, farbe="#3d2c2e"):

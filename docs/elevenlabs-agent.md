@@ -112,10 +112,10 @@ has a stop button. Six characters are available; preview them without any cost:
 streamlit run figuren_vorschau.py --server.port 8503
 ```
 
-Pick one in `.streamlit/secrets.toml` (default `wolke`):
+Pick one in `.streamlit/secrets.toml` (default `erde`):
 
 ```toml
-KLIMA_FIGUR = "sonne"   # wolke, sonne, tropfen, blatt, windrad, erde
+KLIMA_FIGUR = "erde"    # wolke, sonne, tropfen, blatt, windrad, erde
 ```
 
 ## What is sent to ElevenLabs

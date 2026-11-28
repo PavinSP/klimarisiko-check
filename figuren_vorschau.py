@@ -12,7 +12,7 @@ st.set_page_config(page_title="Figur auswählen", page_icon="🎭", layout="wide
 st.title("🎭 Pick the voice assistant's character")
 st.markdown("Each character floats over the app while a conversation is running. Try the "
             "states below, or **Float** to see it on top of the page. The mouth follows the "
-            "voice volume (simulated here). Set your choice in `.streamlit/secrets.toml` as "
+            "voice volume (simulated here). Default: **Erdi**. Change it in `.streamlit/secrets.toml` as "
             '`KLIMA_FIGUR = "<key>"`.')
 
 _HTML = '<div class="galerie"></div>'
