@@ -6,6 +6,7 @@ Nur Darstellung, keine Logik. Alle Animationen entfallen bei
 """
 
 import html
+import os
 
 import numpy as np
 import streamlit as st
@@ -19,8 +20,43 @@ STIL = """<style>
 @keyframes sonne { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
 [data-testid="stHeader"] { background: transparent; }
-.stApp { background: linear-gradient(180deg, #e8f4f1 0%, #f5faf9 35%, #ffffff 100%); }
-[data-testid="stMainBlockContainer"] { animation: einblenden .45s ease-out; max-width: 1200px; padding-top: 2rem; }
+.stApp { isolation: isolate; }
+.stApp::before, .stApp::after { content: ""; position: fixed; pointer-events: none; z-index: -1; }
+[data-testid="stMainBlockContainer"] { max-width: 1200px; padding-top: 2rem; }
+@keyframes seite0 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
+@keyframes seite1 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
+@keyframes seite2 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
+@keyframes seite3 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
+@keyframes seite4 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
+@keyframes seite5 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
+
+/* Waehrend die Seite neu rechnet: sanft abblenden statt hart grau */
+[data-testid="stElementContainer"], [data-testid="stVerticalBlock"] { transition: opacity .35s ease; }
+[data-stale="true"] { opacity: .65 !important; transition: opacity .35s ease !important; }
+
+/* Suchvorschlaege: ruhige Liste, linksbuendig */
+.st-key-vorschlaege { gap: .45rem !important; }
+.st-key-vorschlaege button { justify-content: flex-start !important; text-align: left !important;
+  border-radius: 14px !important; border: 1px solid #d5e8e2 !important; background: rgba(255,255,255,.95) !important;
+  padding: .6rem 1.1rem !important; min-height: 0 !important; box-shadow: 0 1px 3px rgba(15,60,50,.05) !important;
+  font-weight: 400 !important; color: #12302a !important; }
+.st-key-vorschlaege button > div, .st-key-vorschlaege button p { justify-content: flex-start !important;
+  text-align: left !important; width: 100%; }
+.st-key-vorschlaege button:hover { transform: translateX(6px) !important; border-color: #0f766e !important;
+  background: #effaf6 !important; box-shadow: 0 6px 16px rgba(15,118,110,.12) !important; }
+.st-key-vorschlaege > div { animation: einblenden .35s ease-out both; }
+.st-key-vorschlaege > div:nth-child(1) { animation-delay: 45ms; }
+.st-key-vorschlaege > div:nth-child(2) { animation-delay: 90ms; }
+.st-key-vorschlaege > div:nth-child(3) { animation-delay: 135ms; }
+.st-key-vorschlaege > div:nth-child(4) { animation-delay: 180ms; }
+.st-key-vorschlaege > div:nth-child(5) { animation-delay: 225ms; }
+.st-key-vorschlaege > div:nth-child(6) { animation-delay: 270ms; }
+.st-key-vorschlaege > div:nth-child(7) { animation-delay: 315ms; }
+
+/* Sprachassistent: immer unten rechts */
+.st-key-assistent_dock { position: fixed !important; right: 28px; bottom: 26px; z-index: 1000;
+  width: auto !important; max-width: 340px; }
+.st-key-seitenwechsel { display: none !important; }
 h1, h2, h3 { letter-spacing: -0.01em; }
 
 /* Karten mit Rahmen: weich, leicht schwebend */
@@ -84,8 +120,178 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 _STUFEN = ["#2166ac", "#67a9cf", "#f7f7f7", "#ef8a62", "#b2182b"]
 
 
-def stil():
-    st.html(STIL)
+def _svg_url(svg):
+    """SVG als CSS-Hintergrund. Vollstaendig URL-kodiert, damit kein '<' im Style-Block steht."""
+    from urllib.parse import quote
+    return f'url("data:image/svg+xml;charset=utf-8,{quote(svg, safe="")}")'
+
+
+def _huegel(farben, mond=False):
+    """Drei Huegelketten (Mainfranken: Weinberge, Felder) als SVG fuer den unteren Rand."""
+    a, b, c = farben
+    m = "<circle cx='1260' cy='60' r='34' fill='#f5f1d6' opacity='.85'/>" if mond else ""
+    return _svg_url(
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320' preserveAspectRatio='none'>"
+        f"{m}<path fill='{a}' d='M0 210 C220 150 380 190 560 165 C760 135 920 185 1100 160 C1250 140 1350 170 1440 160 V320 H0Z'/>"
+        f"<path fill='{b}' d='M0 250 C180 215 360 245 540 225 C760 200 940 245 1160 220 C1290 205 1380 225 1440 220 V320 H0Z'/>"
+        f"<path fill='{c}' d='M0 290 C240 265 420 285 660 270 C900 255 1100 290 1440 270 V320 H0Z'/></svg>")
+
+
+_STERNE = ", ".join(f"radial-gradient(1.6px 1.6px at {x}% {y}%, rgba(255,255,255,.95), transparent)"
+                    for x, y in [(8, 12), (17, 30), (26, 8), (34, 22), (43, 15), (52, 35), (61, 9),
+                                 (69, 27), (77, 18), (86, 33), (93, 11), (12, 45), (39, 48), (58, 52),
+                                 (81, 47), (5, 60), (97, 58), (48, 4)])
+
+
+def _streifen_verlauf(farben, deckkraft):
+    if not farben:
+        farben = _STUFEN
+    schritt = 100 / len(farben)
+    teile = [f"{f} {i * schritt:.2f}% {(i + 1) * schritt:.2f}%" for i, f in enumerate(farben)]
+    return f"linear-gradient(90deg, {', '.join(teile)})", deckkraft
+
+
+def _hintergrund(name, dunkel, streifen_farben=None):
+    if name == "landschaft":
+        if dunkel:
+            return f"""
+.stApp {{ background: linear-gradient(180deg, #08131f 0%, #0d2130 55%, #12302f 100%) fixed; }}
+.stApp::before {{ inset: 0; background: {_STERNE}; opacity: .7; }}
+.stApp::after {{ left: 0; right: 0; bottom: 0; height: 34vh; background: {_huegel(('#173a3a', '#12302f', '#0d2424'), mond=True)} bottom / 100% 100% no-repeat; opacity: .95; }}"""
+        return f"""
+.stApp {{ background: linear-gradient(180deg, #cfe8f5 0%, #e9f4f2 45%, #f6f8ee 100%) fixed; }}
+.stApp::after {{ left: 0; right: 0; bottom: 0; height: 34vh; background: {_huegel(('#cfe5c8', '#b9d9b0', '#9fcb98'))} bottom / 100% 100% no-repeat; opacity: .75; }}"""
+    if name == "streifen":
+        verlauf, deck = _streifen_verlauf(streifen_farben, .32 if dunkel else .22)
+        grund = "linear-gradient(180deg, #0a1a22 0%, #0f2429 100%)" if dunkel else \
+                "linear-gradient(180deg, #f3f8f7 0%, #ffffff 100%)"
+        return f"""
+.stApp {{ background: {grund} fixed; }}
+.stApp::before {{ left: 0; right: 0; top: 0; height: 100vh; background: {verlauf}; opacity: {deck};
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.35) 35%, transparent 75%);
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.35) 35%, transparent 75%); }}"""
+    if name == "aurora":
+        if dunkel:
+            return """
+.stApp { background: #071a1f fixed; }
+.stApp::before { inset: -20%; filter: blur(60px); opacity: .55; animation: polar 26s ease-in-out infinite alternate;
+  background: radial-gradient(40% 30% at 25% 20%, #10b981, transparent 70%),
+              radial-gradient(35% 28% at 70% 15%, #6366f1, transparent 70%),
+              radial-gradient(30% 25% at 55% 60%, #0891b2, transparent 70%); }
+@keyframes polar { from { transform: translate(-3%, -2%) rotate(-3deg); } to { transform: translate(3%, 2%) rotate(3deg); } }"""
+        return """
+.stApp { background: #f4faf8 fixed; }
+.stApp::before { inset: -20%; filter: blur(70px); opacity: .45; animation: polar 30s ease-in-out infinite alternate;
+  background: radial-gradient(38% 30% at 20% 15%, #99f6e4, transparent 70%),
+              radial-gradient(32% 26% at 78% 20%, #fde68a, transparent 70%),
+              radial-gradient(34% 28% at 55% 70%, #bbf7d0, transparent 70%); }
+@keyframes polar { from { transform: translate(-3%, -2%) rotate(-3deg); } to { transform: translate(3%, 2%) rotate(3deg); } }"""
+    # Standard: Himmel (Tag mit Wolken, Nacht mit Sternen und Mond)
+    if dunkel:
+        return f"""
+.stApp {{ background: linear-gradient(180deg, #061322 0%, #0b2233 50%, #10302f 100%) fixed; }}
+.stApp::before {{ inset: 0; background: radial-gradient(60px 60px at 88% 9%, rgba(245,241,214,.9), rgba(245,241,214,.15) 60%, transparent 70%), {_STERNE};
+  animation: funkeln 5s ease-in-out infinite alternate; }}
+@keyframes funkeln {{ from {{ opacity: .55; }} to {{ opacity: .95; }} }}"""
+    return """
+.stApp { background: linear-gradient(180deg, #cbe7f6 0%, #e4f2f4 30%, #f3f8ef 70%, #fbfaf4 100%) fixed; }
+.stApp::before { inset: 0 -10%; opacity: .9; animation: wolken 70s ease-in-out infinite alternate;
+  background: radial-gradient(260px 70px at 14% 10%, rgba(255,255,255,.95), transparent 70%),
+              radial-gradient(340px 90px at 66% 7%, rgba(255,255,255,.85), transparent 70%),
+              radial-gradient(200px 55px at 42% 20%, rgba(255,255,255,.75), transparent 70%),
+              radial-gradient(240px 60px at 88% 24%, rgba(255,255,255,.7), transparent 70%); }
+@keyframes wolken { from { transform: translateX(-4%); } to { transform: translateX(4%); } }"""
+
+
+NACHT = """
+.stApp { color-scheme: dark; }
+.stApp, .stApp p, .stApp li, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
+[data-testid="stMarkdownContainer"], [data-testid="stWidgetLabel"] { color: #e3efec !important; }
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: #9db7b1 !important; }
+[data-testid="stVerticalBlockBorderWrapper"] { background: rgba(14,32,36,.82) !important;
+  border-color: rgba(120,190,175,.18) !important; box-shadow: 0 6px 22px rgba(0,0,0,.35) !important; }
+.stTextInput input, .stTextArea textarea, [data-baseweb="select"] > div, [data-baseweb="input"],
+[data-testid="stAudioInput"] > div { background: #12292d !important; color: #e3efec !important;
+  border-color: #2a4a4b !important; }
+[data-baseweb="popover"] ul, [data-baseweb="menu"], [data-baseweb="popover"] li { background: #12292d !important; color: #e3efec !important; }
+[data-testid="stBaseButton-secondary"], [data-testid="stBaseButton-tertiary"] { background: #12292d !important;
+  color: #e3efec !important; border-color: #2a4a4b !important; }
+[data-testid="stExpander"] details { background: rgba(14,32,36,.75) !important; border-color: #2a4a4b !important; }
+[data-testid="stAlert"] > div { background: rgba(8,145,178,.22) !important; }
+[data-testid="stAlert"] p { color: #bfe8f5 !important; }
+[data-testid="stSidebar"] { background: #0c1e22 !important; }
+.schritt { color: #8fb0a9; } .schritt .punkt { background: #1b3638; color: #cfe3de; } .linie { background: #1b3638; }
+.schritt.fertig .punkt, .schritt.jetzt .punkt { background: #14b8a6; color: #04241f; } .schritt.jetzt { color: #5eead4; }
+.st-key-vorschlaege button { background: rgba(18,41,45,.95) !important; color: #e3efec !important; border-color: #2a4a4b !important; }
+.st-key-vorschlaege button:hover { background: #16393b !important; border-color: #14b8a6 !important; }
+.held { box-shadow: 0 20px 50px rgba(0,0,0,.45); }
+.st-key-umschalter button { background: #12292d !important; color: #cfe3de !important; border-color: #2a4a4b !important; }
+.st-key-umschalter [data-testid="stBaseButton-segmented_controlActive"] { background: #0f766e !important;
+  color: #fff !important; border-color: #14b8a6 !important; }
+"""
+
+# Kopfzeile: DE/EN und Tag/Nacht als kleine Umschalter
+STIL += """<style>
+.st-key-umschalter { flex-direction: row !important; justify-content: flex-end; gap: .6rem !important; }
+.st-key-umschalter [data-testid="stElementContainer"] { width: auto !important; }
+.st-key-umschalter button { padding: .15rem .8rem !important; min-height: 2rem !important; font-weight: 600; }
+</style>"""
+
+
+def stil(schritt=0, dunkel=False, streifen_farben=None):
+    """Globales Aussehen. Der Animationsname wechselt mit dem Schritt, deshalb blendet
+    jede neue Seite weich ein, waehrend normale Aktualisierungen ruhig bleiben.
+    Hintergrund: Umgebungsvariable KLIMA_HINTERGRUND (himmel, landschaft, streifen, aurora)."""
+    name = os.environ.get("KLIMA_HINTERGRUND", "himmel")
+    # Nur Deckkraft und 'top' animieren: 'transform' wuerde den festen Assistenten-Knopf verschieben
+    st.html(STIL + "<style>" + _hintergrund(name, dunkel, streifen_farben) + (NACHT if dunkel else "")
+            + f"""[data-testid="stMainBlockContainer"] {{ position: relative;
+      animation: seite{schritt} .55s cubic-bezier(.2,.7,.2,1) both; }}</style>""")
+    _nach_oben(key="seitenwechsel", data={"schritt": schritt})
+
+
+def farben(reihe):
+    """Farben der Waermestreifen als Liste (fuer den Streifen-Hintergrund)."""
+    reihe = reihe.dropna()
+    if reihe.empty:
+        return []
+    mitte = reihe.mean()
+    spanne = max(abs(reihe - mitte).max(), 1e-9)
+    return [_farbe(0.5 + (w - mitte) / spanne / 2) for w in reihe]
+
+
+# Beim Schrittwechsel weich nach oben scrollen
+_nach_oben = st.components.v2.component("seitenwechsel", html="<span></span>", js="""
+export default function ({ data }) {
+  if (window.__klimaSchritt !== undefined && window.__klimaSchritt !== data.schritt) {
+    for (const ziel of [document.querySelector('[data-testid="stMain"]'),
+                        document.querySelector('[data-testid="stAppViewContainer"]'),
+                        document.scrollingElement]) {
+      ziel?.scrollTo?.({ top: 0, behavior: "smooth" });
+    }
+  }
+  window.__klimaSchritt = data.schritt;
+}""")
+
+
+def karte(lat, lon, umriss=None, dunkel=False):
+    """Kleiner Punkt am Standort und das ausgewertete 1-km-Feld als Rahmen."""
+    import pydeck as pdk
+    schichten = []
+    if umriss:
+        schichten.append(pdk.Layer(
+            "PolygonLayer", data=[{"polygon": umriss}], get_polygon="polygon", stroked=True,
+            filled=True, get_fill_color=[15, 118, 110, 45], get_line_color=[15, 118, 110, 230],
+            line_width_min_pixels=2))
+    schichten.append(pdk.Layer(
+        "ScatterplotLayer", data=[{"lon": lon, "lat": lat}], get_position="[lon, lat]",
+        get_radius=25, radius_min_pixels=5, radius_max_pixels=8, get_fill_color=[224, 98, 31, 255],
+        stroked=True, get_line_color=[255, 255, 255, 255], line_width_min_pixels=2))
+    mitte_lat = sum(p[1] for p in umriss) / 4 if umriss else lat     # ganzes Feld im Blick
+    mitte_lon = sum(p[0] for p in umriss) / 4 if umriss else lon
+    return pdk.Deck(layers=schichten, map_style="dark" if dunkel else "light",
+                    initial_view_state=pdk.ViewState(latitude=mitte_lat, longitude=mitte_lon,
+                                                     zoom=12.6, pitch=0))
 
 
 def _farbe(t):

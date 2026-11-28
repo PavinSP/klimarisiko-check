@@ -168,6 +168,23 @@ def zelle(lat, lon, kopf):
     return zeile, spalte
 
 
+def umriss(lat, lon):
+    """Ecken der 1-km-Zelle als [[lon, lat], ...] fuer die Karte; None, solange das Raster laedt."""
+    try:
+        if _daten is None and not (CACHE / "meta.json").exists():
+            return None
+        kopf = lade()["meta"]["kopf"]
+        zeile, spalte = zelle(lat, lon, kopf)
+    except Exception:
+        return None
+    x0 = kopf["XLLCORNER"] + spalte * kopf["CELLSIZE"]
+    y0 = kopf["YLLCORNER"] + (kopf["NROWS"] - 1 - zeile) * kopf["CELLSIZE"]
+    zurueck = Transformer.from_crs(31467, 4326, always_xy=True)
+    d = kopf["CELLSIZE"]
+    return [list(zurueck.transform(x, y)) for x, y in
+            [(x0, y0), (x0 + d, y0), (x0 + d, y0 + d), (x0, y0 + d)]]
+
+
 def _tageswerte_aus_cache(lat, lon):
     """Nur-Tageswert-Kennzahlen aus hyras.py, falls die Kachel schon geladen ist."""
     try:

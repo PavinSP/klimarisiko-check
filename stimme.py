@@ -93,13 +93,21 @@ _HTML = """<div class="stimme"><button type="button"></button>
 <span class="status" role="status"></span><div class="verlauf"></div></div>"""
 
 _CSS = """
-.stimme { font-family: var(--st-font); color: var(--st-text-color); }
-button { background: var(--st-primary-color); color: #fff; border: 0; border-radius: 8px;
-         padding: 12px 22px; font: 600 16px var(--st-font); cursor: pointer; }
+.stimme { font-family: var(--st-font); color: var(--st-text-color); display: flex; flex-direction: column;
+          align-items: flex-end; gap: 6px; }
+button { background: linear-gradient(90deg, #0f766e, #0e9f6e); color: #fff; border: 0; border-radius: 999px;
+         padding: 14px 22px; font: 600 15px var(--st-font); cursor: pointer;
+         box-shadow: 0 10px 26px rgba(15,118,110,.35); transition: transform .15s ease, box-shadow .15s ease; }
+button:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(15,118,110,.42); }
 button:disabled { opacity: .6; cursor: wait; }
-.status { margin-left: 12px; opacity: .75; }
-.verlauf { max-height: 220px; overflow-y: auto; margin-top: 8px; }
+.status { font-size: 13px; opacity: .8; background: rgba(255,255,255,.9); border-radius: 999px; padding: 2px 10px; }
+.status:empty { display: none; }
+.verlauf { max-height: 200px; width: 300px; overflow-y: auto; background: rgba(255,255,255,.95);
+           border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 4px 12px; font-size: 14px; }
+.verlauf:empty { display: none; }
 .verlauf p { margin: 6px 0; }
+/* Mit Figur: waehrend des Gespraechs spricht nur die Figur (Sprechblase), kein zweites Fenster */
+.stimme.mitfigur.aktiv { display: none; }
 """
 
 _JS = figuren.JS + """
@@ -110,9 +118,12 @@ export default function ({ data, parentElement }) {
   // Der Zustand haengt am Element, damit ein Gespraech Neuberechnungen der Seite uebersteht.
   const z = (parentElement.__stimme ??= { gespraech: null, verbindet: false });
   const T = data.texte;
+  const wurzel = parentElement.querySelector(".stimme");
   const zeige = () => {
     knopf.textContent = z.gespraech ? T.ende : T.start;
     knopf.disabled = z.verbindet;
+    wurzel.classList.toggle("mitfigur", !!data.figur);
+    wurzel.classList.toggle("aktiv", !!(z.gespraech || z.verbindet));
   };
 
   knopf.onclick = async () => {
@@ -164,7 +175,10 @@ export default function ({ data, parentElement }) {
       figur?.lautstaerke(() => ({ aus: gespraech.getOutputVolume?.() ?? 0,
                                   ein: gespraech.getInputVolume?.() ?? 0 }));
       if (!parentElement.isConnected) await gespraech.endSession();
-      else if (!beendet) z.gespraech = gespraech;
+      else if (!beendet) {
+        z.gespraech = gespraech;
+        if (z.daten?.kontext) { gespraech.sendContextualUpdate?.(z.daten.kontext); z.kontext = z.daten.kontext; }
+      }
     } catch (e) {
       status.textContent = `${T.fehler} ${e?.message ?? e?.reason ?? e}`;
       figur?.weg();
@@ -173,6 +187,12 @@ export default function ({ data, parentElement }) {
     }
   };
   zeige();
+
+  // Seite gewechselt oder neue Daten: dem laufenden Gespraech mitteilen, was jetzt zu sehen ist
+  z.daten = data;
+  if (z.gespraech && data.kontext && data.kontext !== z.kontext) {
+    try { z.gespraech.sendContextualUpdate?.(data.kontext); z.kontext = data.kontext; } catch {}
+  }
 
   // Nur auflegen, wenn das Element wirklich von der Seite verschwunden ist.
   return () => setTimeout(() => {
@@ -185,11 +205,16 @@ export default function ({ data, parentElement }) {
 _assistent = st.components.v2.component("klima_sprachassistent", html=_HTML, css=_CSS, js=_JS)
 
 
-def assistent(agent, variablen, texte, sprache, key):
-    """Knopf zum Starten und Beenden des Gespraechs mit dem Agenten."""
+def assistent(agent, variablen, texte, sprache, key, kontext=""):
+    """Knopf zum Starten und Beenden des Gespraechs mit dem Agenten.
+
+    kontext: was gerade auf der Seite steht (und was die Firmen-Website sagt). Wird beim
+    Start und bei jeder Aenderung als 'contextual update' an das laufende Gespraech gesendet.
+    """
     erlaubt = einstellung("ELEVENLABS_ALLOW_OVERRIDES").lower() == "true"
     stimme_id = einstellung(f"ELEVENLABS_VOICE_{sprache.upper()}") if erlaubt else ""
     gewaehlt = figuren.figur(einstellung("KLIMA_FIGUR"))
     _assistent(key=key, data={"agent": agent, "variablen": variablen, "texte": texte, "sdk": SDK,
                               "sprache": sprache if erlaubt else None, "stimme": stimme_id or None,
-                              "figur": {"svg": gewaehlt["svg"], "name": gewaehlt["name"]}})
+                              "figur": {"svg": gewaehlt["svg"], "name": gewaehlt["name"]},
+                              "kontext": kontext})
