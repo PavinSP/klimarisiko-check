@@ -5,7 +5,8 @@ Risiko-Punkte = Gefaehrdung am Standort (0-3) + Anfaelligkeit des Betriebs (0-2)
   Gefaehrdung   = Stufe nach Tagen pro Jahr im juengeren Zeitraum (0-2)
                   +1 bei signifikant steigendem Trend, -1 bei signifikant fallendem
                   (begrenzt auf 0-3)
-  Anfaelligkeit = hoechster Wert der gewaehlten Bereiche
+  Anfaelligkeit = hoechster Wert der gewaehlten Bereiche (0-2)
+                  +-1 aus dem Interview (interview.py), begrenzt auf 0-3
   Bewertung     = 0-1 niedrig, 2-3 mittel, 4-5 hoch
 
 Die Stufen sind fuer die Standardschwellen ausgelegt (30 °C, 0 °C, 20 mm).
@@ -31,12 +32,14 @@ ANFAELLIGKEIT = {
 STUFEN = ("niedrig", "mittel", "hoch")
 
 
-def bewerte(kennzahlen, bereiche):
+def bewerte(kennzahlen, bereiche, anpassung=None):
     """Risiko je Gefahr, hoechstes zuerst.
 
     kennzahlen: ergebnis["kennzahlen"] aus klimadaten.zusammenfassung()
     bereiche:   Liste der Bereiche des Betriebs (oder ein einzelner Bereich)
+    anpassung:  {gefahr: -1/0/+1} aus dem Interview, optional
     """
+    anpassung = anpassung or {}
     if isinstance(bereiche, str):
         bereiche = [bereiche]
     if not bereiche:
@@ -50,7 +53,8 @@ def bewerte(kennzahlen, bereiche):
         if t and t["signifikant"] and t["pro_jahrzehnt"] != 0:
             richtung = 1 if t["pro_jahrzehnt"] > 0 else -1
         gefaehrdung = max(0, min(3, stufe + richtung))
-        anfaelligkeit = max(ANFAELLIGKEIT[b][gefahr] for b in bereiche)
+        basis = max(ANFAELLIGKEIT[b][gefahr] for b in bereiche)
+        anfaelligkeit = max(0, min(3, basis + anpassung.get(gefahr, 0)))
         punkte = gefaehrdung + anfaelligkeit
         bewertungen.append({
             "gefahr": gefahr,
@@ -58,6 +62,7 @@ def bewerte(kennzahlen, bereiche):
             "punkte": punkte,
             "gefaehrdung": gefaehrdung,
             "anfaelligkeit": anfaelligkeit,
+            "anfaelligkeit_basis": basis,
             "richtung": richtung,
         })
     return sorted(bewertungen, key=lambda b: (b["punkte"], b["gefaehrdung"]), reverse=True)

@@ -14,6 +14,7 @@ import streamlit as st
 
 import firma as fm
 import handlungsplan as hp
+import interview as iv
 import klimadaten
 import raster
 import risiko
@@ -254,12 +255,13 @@ TEXTE = {
         "details": "Zahlen und Methode",
         "spalten": {"gefahr": "Gefahr", "aenderung": "Veränderung",
                     "trend": "Trend pro Jahrzehnt", "gefaehrdung": "Gefährdung (0–3)",
-                    "anfaelligkeit": "Anfälligkeit (0–2)", "punkte": "Punkte",
+                    "anfaelligkeit": "Anfälligkeit (0–3)", "punkte": "Punkte",
                     "risiko": "Risiko"},
         "methode": "DWD-Jahresraster: aus allen DWD-Stationen mit Höhenkorrektur interpoliertes 1-km-Raster "
                    "(Zelle {zelle}), {von}–{bis}. Mittelwerte aus {n_a} bzw. {n_b} Jahren.",
         "risiko_regel": "**Risiko-Punkte = Gefährdung am Standort (0–3) + Anfälligkeit des "
-                        "Betriebs (0–2).** 0–1 gering, 2–3 mittel, 4–5 hoch.  \n"
+                        "Betriebs (0–2, ±1 aus dem Interview).** 0–1 gering, 2–3 mittel, "
+                        "ab 4 hoch.  \n"
                         "Gefährdung: Stufe 0–2 nach Tagen pro Jahr im Zeitraum {spaeter} "
                         "(Hitze über 8 / 15, Starkregen über 2 / 4, Frost über 60 / 90), "
                         "+1 bei steigendem, −1 bei fallendem Trend. Ein Trend zählt nur, wenn "
@@ -411,12 +413,13 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "details": "Numbers and method",
         "spalten": {"gefahr": "Hazard", "aenderung": "Change",
                     "trend": "Trend per decade", "gefaehrdung": "Exposure (0–3)",
-                    "anfaelligkeit": "Vulnerability (0–2)", "punkte": "Points",
+                    "anfaelligkeit": "Vulnerability (0–3)", "punkte": "Points",
                     "risiko": "Risk"},
         "methode": "DWD annual grids: 1 km grid interpolated from all DWD stations with height correction "
                    "(cell {zelle}), {von}–{bis}. Averages from {n_a} and {n_b} years.",
         "risiko_regel": "**Risk points = exposure at the location (0–3) + vulnerability of the "
-                        "business (0–2).** 0–1 low, 2–3 medium, 4–5 high.  \n"
+                        "business (0–2, ±1 from the interview).** 0–1 low, 2–3 medium, "
+                        "4 or more high.  \n"
                         "Exposure: level 0–2 from days per year in {spaeter} "
                         "(heat over 8 / 15, heavy rain over 2 / 4, frost over 60 / 90), "
                         "+1 for a rising and −1 for a falling trend. A trend only counts if it "
@@ -746,7 +749,9 @@ def werte(g):
 
 
 # Risiko je Gefahr, hoechstes zuerst; danach richten sich Fazit und Massnahmen
-bewertungen = risiko.bewerte(kennzahlen, f["bereiche"])
+# Interview-Antworten (Abschnitt 2b) veraendern die Anfaelligkeit um hoechstens +-1 je Gefahr
+iv_schluessel = str(f.get("osm") or f["name"])
+bewertungen = risiko.bewerte(kennzahlen, f["bereiche"], iv.anpassung_fuer(iv_schluessel))
 nach_gefahr = {b["gefahr"]: b for b in bewertungen}
 
 # 1) Das Wichtigste in einem Satz
@@ -774,6 +779,19 @@ for karte, (g, (spalte, symbol, farbe)) in zip(st.columns(3), GEFAHREN.items()):
         st.altair_chart(vergleich_diagramm(a, b, label_a, label_b, farbe, *zahlen(a, b)),
                         width="stretch")
         st.caption(T["regel"][g].format(hitze=f"{hitze_grenze:g}", regen=f"{regen_grenze:g}"))
+
+# 2b) KI-Klimaberater: Interview zur Anfaelligkeit des Betriebs
+iv_gefaehrdung = {b["gefahr"]: b["gefaehrdung"] for b in bewertungen}
+iv.abschnitt(
+    iv_schluessel,
+    {"name": f["firmenname"] or f["name"], "beschreibung": f["beschreibung"],
+     "bereiche": f["bereiche"]},
+    gefaehrdung=iv_gefaehrdung,
+    wetter=iv.wetter_text(kennzahlen, iv_gefaehrdung, label_a, label_b),
+    gruende={g: T["warum"].format(name=T["namen"][spalte], a=zahlen(*werte(g))[0],
+                                  b=zahlen(*werte(g))[1])
+             for g, (spalte, _, _) in GEFAHREN.items()},
+    sprache_index=SPRACH_INDEX, ki_sprache=KI_SPRACHE)
 
 # 3) Massnahmen in drei Stufen
 st.header("✅ " + T["tun"])
@@ -926,6 +944,7 @@ bericht = T["bericht"].format(
     liste="\n\n".join(
         f"### {T['stufe_titel'][k]}\n\n" + "\n".join(f"- {bank_zeile(x)}" for x in liste_)
         for k, liste_ in fuer_bank.items() if liste_) + f"\n\n_{T['vorher']}_")
+bericht += iv.bericht(iv_schluessel, SPRACH_INDEX)
 bericht += f"\n## {T['bank']}\n\n{bankliste}\n\n{T['checkliste']}"
 dateiname = re.sub(r"\W+", "_", firmenname.lower()).strip("_")
 st.download_button(T["download"], bericht, type="primary",
