@@ -1007,6 +1007,13 @@ iv_schluessel = str(f.get("osm") or f["name"])
 bewertungen = risiko.bewerte(kennzahlen, f["bereiche"], iv.anpassung_fuer(iv_schluessel))
 nach_gefahr = {b["gefahr"]: b for b in bewertungen}
 
+# Fakten fuer den Assistenten (alle Schritte ab 3)
+wetter_fakten = " ".join(
+    T["bank_zahl"].format(name=T["namen"][spalte], a=zahlen(*werte(g))[0], b=zahlen(*werte(g))[1],
+                          frueher=label_a, spaeter=label_b,
+                          risiko=T["stufe"][nach_gefahr[g]["bewertung"]])
+    for g, (spalte, _, _) in GEFAHREN.items())
+
 # ======================= Schritt 3: Ergebnis =======================
 if schritt == 3:
     # 1) Das Wichtigste in einem Satz
@@ -1056,6 +1063,7 @@ if schritt == 3:
 
 # ======================= Schritt 4: Interview =======================
 if schritt == 4:
+    assistent_zeigen(wetter_fakten)          # Figur zuerst, die KI-Frage kann dauern
     # 2b) KI-Klimaberater: Interview zur Anfaelligkeit des Betriebs
     iv_gefaehrdung = {b["gefahr"]: b["gefaehrdung"] for b in bewertungen}
     iv.abschnitt(
@@ -1149,16 +1157,10 @@ def bank_zeile(x):
     return " – ".join(teile)
 
 
-# Fakten fuer den Assistenten (alle Schritte ab 3)
-wetter_fakten = " ".join(
-    T["bank_zahl"].format(name=T["namen"][spalte], a=zahlen(*werte(g))[0], b=zahlen(*werte(g))[1],
-                          frueher=label_a, spaeter=label_b,
-                          risiko=T["stufe"][nach_gefahr[g]["bewertung"]])
-    for g, (spalte, _, _) in GEFAHREN.items())
 massnahmen_text = "; ".join(
     f"{T['stufe_titel'][k]}: " + ", ".join(hp.text(x, "de", SPRACH_INDEX) for x in oben)
     for k, (oben, _) in stufen.items())
-if schritt in (4, 6):        # Interview und Erklaerung des Berichts
+if schritt == 6:             # Erklaerung des Berichts
     assistent_zeigen(wetter_fakten, massnahmen_text, " ".join(
       T["bank_invest"].format(liste="; ".join(hp.text(x, "de", SPRACH_INDEX) for x in stufen["bank"][0]))
       for _ in [0]))

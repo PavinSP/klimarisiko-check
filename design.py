@@ -22,7 +22,7 @@ STIL = """<style>
 [data-testid="stHeader"] { background: transparent; }
 .stApp { isolation: isolate; }
 .stApp::before, .stApp::after { content: ""; position: fixed; pointer-events: none; z-index: -1; }
-[data-testid="stMainBlockContainer"] { max-width: 1200px; padding-top: 2rem; }
+[data-testid="stMainBlockContainer"] { max-width: 1200px; padding-top: 2rem; padding-bottom: 7rem; }
 @keyframes seite0 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
 @keyframes seite1 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
 @keyframes seite2 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
@@ -33,7 +33,7 @@ STIL = """<style>
 
 /* Waehrend die Seite neu rechnet: sanft abblenden statt hart grau */
 [data-testid="stElementContainer"], [data-testid="stVerticalBlock"] { transition: opacity .35s ease; }
-[data-stale="true"] { opacity: .65 !important; transition: opacity .35s ease !important; }
+[data-stale="true"] { opacity: .15 !important; transition: opacity .3s ease .2s !important; }
 
 /* Suchvorschlaege: ruhige Liste, linksbuendig */
 .st-key-vorschlaege { gap: .45rem !important; }
