@@ -4,7 +4,10 @@ Klimadaten-Analyse (Layer 1): DWD-Tageswerte -> Kennzahlen und Trends.
 Ohne Oberflaeche, damit App, Bericht und spaeter ein KI-Berater dieselben
 Zahlen verwenden.
 
-Start:  python klimadaten.py 49.7913 9.9534
+Datenquelle standardmaessig: DWD HYRAS-DE (1-km-Raster ab 1951, siehe hyras.py).
+Die Stationsfunktionen bleiben fuer den Vergleich mit Messwerten erhalten.
+
+Start:  python klimadaten.py 97421        (Postleitzahl oder Ortsname)
 """
 
 import hashlib
@@ -20,6 +23,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import requests
+
+import hyras
 
 BASE = ("https://opendata.dwd.de/climate_environment/CDC/"
         "observations_germany/climate/daily/kl")
@@ -176,7 +181,7 @@ def zusammenfassung(werte, referenz=REFERENZ, aktuell=None):
         aktuell = (ende - 29, ende)
     seit = werte.loc[referenz[0]:aktuell[1]]
     ergebnis = {}
-    for name in KENNZAHLEN:
+    for name in werte.columns:
         a = werte.loc[referenz[0]:referenz[1], name].dropna()
         b = werte.loc[aktuell[0]:aktuell[1], name].dropna()
         dekaden = seit[name].groupby((seit.index // 10) * 10).agg(["mean", "count"])
@@ -224,8 +229,24 @@ def lade_standort(lat, lon, versuche=5):
     raise RuntimeError("Keine Station mit ausreichender Datenlage gefunden. " + "; ".join(verworfen))
 
 
-def analysiere(lat, lon, hitze=HITZE_AB, regen=STARKREGEN_AB, referenz=REFERENZ, aktuell=None):
-    """Station waehlen und auswerten.
+def analysiere(eingabe, referenz=REFERENZ, aktuell=None, fortschritt=None):
+    """Standortgenaue Auswertung: PLZ oder Ort -> 1-km-Rasterzelle (DWD HYRAS, ab 1951).
+
+    Rueckgabe: (Ergebnis als JSON-faehiges dict, Jahreswerte als DataFrame)
+    """
+    ort = hyras.finde_ort(eingabe)
+    zelle, werte = hyras.jahreswerte(ort["lat"], ort["lon"], fortschritt)
+    ergebnis = {
+        "ort": ort,
+        "zelle": zelle,
+        "definitionen": {k: d for k, (_, d) in hyras.KENNZAHLEN.items()},
+        **zusammenfassung(werte, referenz, aktuell),
+    }
+    return ergebnis, werte
+
+
+def analysiere_station(lat, lon, hitze=HITZE_AB, regen=STARKREGEN_AB, referenz=REFERENZ, aktuell=None):
+    """Nur zum Vergleich: naechste DWD-Station waehlen und auswerten.
 
     Rueckgabe: (Ergebnis als JSON-faehiges dict, Jahreswerte als DataFrame)
     """
@@ -241,6 +262,5 @@ def analysiere(lat, lon, hitze=HITZE_AB, regen=STARKREGEN_AB, referenz=REFERENZ,
 
 
 if __name__ == "__main__":
-    breite, laenge = (float(v) for v in sys.argv[1:3]) if len(sys.argv) >= 3 else (49.7913, 9.9534)
-    erg, _ = analysiere(breite, laenge)
+    erg, _ = analysiere(sys.argv[1] if len(sys.argv) > 1 else "97070")
     print(json.dumps(erg, indent=2, ensure_ascii=False))

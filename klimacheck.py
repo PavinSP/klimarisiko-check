@@ -14,15 +14,16 @@ import streamlit as st
 
 import firma as fm
 import handlungsplan as hp
+import hyras
 import klimadaten
 import risiko
 import stimme as sp
 
 
-@st.cache_data(ttl=6 * 3600, show_spinner=False)
-def lade_standort(lat, lon):
-    """Naechste geeignete DWD-Station und ihre Tageswerte (siehe klimadaten.py)."""
-    return klimadaten.lade_standort(lat, lon)
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def lade_standort(lat, lon, _fortschritt=None):
+    """Jahreskennzahlen der 1-km-Rasterzelle am Standort (DWD HYRAS, ab 1951, siehe hyras.py)."""
+    return hyras.jahreswerte(lat, lon, _fortschritt)
 
 
 # ----------------------------------------------------------------------
@@ -141,7 +142,7 @@ TEXTE = {
         "suchfehler": "Die Suche ist gerade nicht erreichbar: {fehler}",
         "aendern": "Andere Firma",
         "name": "Firmenname",
-        "punkte": "Orange: Ihr Standort. Blau: Wetterstation.",
+        "punkte": "Ihr Standort. Ausgewertet wird genau diese 1×1-km-Fläche.",
         "korrigieren": "Standort ungenau?",
         "koordinaten": "Koordinaten einfügen (Breite, Länge), z. B. aus einer Karten-App",
         "koordinaten_fehler": "Bitte so eingeben: 49.7905, 9.5264",
@@ -177,8 +178,8 @@ TEXTE = {
         "assistent_fehlt": "Sprachassistent noch nicht eingerichtet "
                            "(Anleitung: docs/elevenlabs-agent.md).",
         "bank": "Das sagen Sie der Bank",
-        "bank_pruefung": "Wir haben die gemessenen Wetterdaten für unseren Standort geprüft: "
-                         "DWD-Station {station}, {km:.0f} km entfernt.",
+        "bank_pruefung": "Wir haben die Wetterdaten genau für unseren Standort geprüft: "
+                         "1-km-Raster des Deutschen Wetterdienstes (HYRAS), {von}–{bis}.",
         "bank_zahl": "{name} pro Jahr: {a} ({frueher}), {b} ({spaeter}). Risiko für uns: {risiko}.",
         "bank_massnahmen": "Diese Maßnahmen wurden uns vorgeschlagen: {liste}.",
         "bank_grenze": "Das sind Messwerte der Vergangenheit, keine Prognose und kein Gutachten.",
@@ -202,8 +203,8 @@ TEXTE = {
         "fazit_risiko": "{symbol} **{name}** sind für Ihren Betrieb das größte Risiko "
                         "(Stufe: {risiko}): von {a} auf {b} pro Jahr.",
         "fazit_niedrig": "Alle drei Risiken sind für Ihren Betrieb gering.",
-        "quelle": "Gemessenes Wetter der Station {station}, {km:.0f} km entfernt "
-                  "(Deutscher Wetterdienst). Keine Prognose.",
+        "quelle": "Wetterdaten genau für Ihren Standort: 1-km-Rasterzelle des Deutschen "
+                  "Wetterdienstes (HYRAS), {von}–{bis}. Keine Prognose.",
         "namen": {"hitzetage": "Hitzetage", "frosttage": "Frosttage",
                   "starkregentage": "Starkregentage"},
         "regel": {"hitze": "Tage ab {hitze} °C", "regen": "Tage ab {regen} mm Regen",
@@ -251,8 +252,8 @@ TEXTE = {
                     "trend": "Trend pro Jahrzehnt", "gefaehrdung": "Gefährdung (0–3)",
                     "anfaelligkeit": "Anfälligkeit (0–2)", "punkte": "Punkte",
                     "risiko": "Risiko"},
-        "methode": "Station {station} (ID {id}), Messreihe {von}–{bis}. Mittelwerte aus "
-                   "mindestens {n_a} bzw. {n_b} vollständigen Jahren.",
+        "methode": "DWD HYRAS-DE: aus allen DWD-Stationen interpoliertes 1-km-Raster "
+                   "(Zelle {zelle}), {von}–{bis}. Mittelwerte aus {n_a} bzw. {n_b} Jahren.",
         "risiko_regel": "**Risiko-Punkte = Gefährdung am Standort (0–3) + Anfälligkeit des "
                         "Betriebs (0–2).** 0–1 gering, 2–3 mittel, 4–5 hoch.  \n"
                         "Gefährdung: Stufe 0–2 nach Tagen pro Jahr im Zeitraum {spaeter} "
@@ -268,8 +269,8 @@ TEXTE = {
 **Standort:** {adresse}
 **Tätigkeit:** {beschreibung}
 **Bereiche:** {betrieb}
-**Wetterstation:** {station} (ID {id}), {km:.0f} km entfernt
-**Datenquelle:** Deutscher Wetterdienst, Tageswerte, Open Data
+**Wetterdaten:** 1-km-Rasterzelle am Standort, {von}–{bis}
+**Datenquelle:** Deutscher Wetterdienst, HYRAS-DE (Tageswerte), Open Data
 
 ## Risikoeinschätzung (Tage pro Jahr)
 
@@ -287,7 +288,7 @@ Risiko-Punkte = Gefährdung am Standort (0–3) + Anfälligkeit des Betriebs (0�
 
 ## Hinweis
 
-Die Auswertung beruht auf gemessenen Wetterdaten der nächstgelegenen Station.
+Die Auswertung beruht auf Rasterdaten des DWD, interpoliert aus Stationsmessungen.
 Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
 """,
     },
@@ -302,7 +303,7 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "suchfehler": "Search is not reachable right now: {fehler}",
         "aendern": "Other company",
         "name": "Company name",
-        "punkte": "Orange: your location. Blue: weather station.",
+        "punkte": "Your location. The analysis uses exactly this 1×1 km square.",
         "korrigieren": "Location not exact?",
         "koordinaten": "Paste coordinates (latitude, longitude), e.g. from a map app",
         "koordinaten_fehler": "Please use this format: 49.7905, 9.5264",
@@ -337,8 +338,8 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
                              "to ElevenLabs.",
         "assistent_fehlt": "Voice assistant not set up yet (guide: docs/elevenlabs-agent.md).",
         "bank": "What to tell your bank",
-        "bank_pruefung": "We checked the measured weather data for our location: DWD station "
-                         "{station}, {km:.0f} km away.",
+        "bank_pruefung": "We checked the weather data for our exact location: 1 km grid of the "
+                         "German Weather Service (HYRAS), {von}–{bis}.",
         "bank_zahl": "{name} a year: {a} ({frueher}), {b} ({spaeter}). Risk for us: {risiko}.",
         "bank_massnahmen": "These actions were suggested to us: {liste}.",
         "bank_grenze": "These are past measurements, not a forecast or an expert report.",
@@ -361,8 +362,8 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "fazit_risiko": "{symbol} **{name}** are the biggest risk for your business "
                         "(level: {risiko}): from {a} to {b} a year.",
         "fazit_niedrig": "All three risks are low for your business.",
-        "quelle": "Measured weather at station {station}, {km:.0f} km away "
-                  "(German Weather Service). Not a forecast.",
+        "quelle": "Weather data for your exact location: 1 km grid cell from the German "
+                  "Weather Service (HYRAS), {von}–{bis}. Not a forecast.",
         "namen": {"hitzetage": "Hot days", "frosttage": "Frost days",
                   "starkregentage": "Heavy rain days"},
         "regel": {"hitze": "Days of {hitze} °C or more", "regen": "Days with {regen} mm of rain or more",
@@ -408,8 +409,8 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
                     "trend": "Trend per decade", "gefaehrdung": "Exposure (0–3)",
                     "anfaelligkeit": "Vulnerability (0–2)", "punkte": "Points",
                     "risiko": "Risk"},
-        "methode": "Station {station} (ID {id}), records {von}–{bis}. Averages from at least "
-                   "{n_a} and {n_b} complete years.",
+        "methode": "DWD HYRAS-DE: 1 km grid interpolated from all DWD stations "
+                   "(cell {zelle}), {von}–{bis}. Averages from {n_a} and {n_b} years.",
         "risiko_regel": "**Risk points = exposure at the location (0–3) + vulnerability of the "
                         "business (0–2).** 0–1 low, 2–3 medium, 4–5 high.  \n"
                         "Exposure: level 0–2 from days per year in {spaeter} "
@@ -428,8 +429,8 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
 **Location:** {adresse}
 **Activity:** {beschreibung}
 **Areas:** {betrieb}
-**Weather station:** {station} (ID {id}), {km:.0f} km away
-**Data source:** German Weather Service (DWD), daily values, Open Data
+**Weather data:** 1 km grid cell at the location, {von}–{bis}
+**Data source:** German Weather Service (DWD), HYRAS-DE (daily values), Open Data
 
 ## Risk assessment (days per year)
 
@@ -447,7 +448,7 @@ Risk points = exposure at the location (0–3) + vulnerability of the business (
 
 ## Note
 
-This analysis is based on measured weather data from a nearby station.
+This analysis is based on DWD grid data interpolated from station measurements.
 It is not a climate forecast and does not replace a flood or site survey.
 """,
     },
@@ -686,31 +687,30 @@ feld(st.multiselect, f, "bereiche", T["bereiche"], options=list(MASSNAHMEN),
 
 with st.sidebar:
     st.header(T["einstellungen"])
-    hitze_grenze = st.slider(T["hitze_ab"], 25.0, 35.0, 30.0, 0.5, key="hitze")
-    regen_grenze = st.slider(T["regen_ab"], 10.0, 40.0, 20.0, 1.0, key="regen")
-    st.caption(T["schwellen_hinweis"])
-    frueher = st.slider(T["frueher"], 1950, 2000, (1961, 1990), key="frueher")
+    frueher = st.slider(T["frueher"], 1951, 2000, (1961, 1990), key="frueher")
     spaeter = st.slider(T["spaeter"], 1990, 2025, (1996, 2025), key="spaeter")
 
+# Feste DWD-Kenntage (das Raster liefert Jahreskennzahlen, keine Tageswerte)
+hitze_grenze, regen_grenze = klimadaten.HITZE_AB, klimadaten.STARKREGEN_AB
 lat, lon = f["lat"], f["lon"]
 try:
-    with st.spinner(T["laden"]):
-        st_info, daten = lade_standort(lat, lon)
+    balken = st.progress(0.0, text=T["laden"])
+    st_info, jahre = lade_standort(
+        lat, lon, lambda n, g: balken.progress(n / g, text=f"{T['laden']} {n}/{g}"))
+    balken.empty()
 except Exception as fehler:
     st.error(T["fehler"].format(fehler=fehler))
     st.stop()
 
 with karte_platz.container():
-    st.map(pd.DataFrame({"lat": [lat, st_info["lat"]], "lon": [lon, st_info["lon"]],
-                         "farbe": ["#e0621f", "#2f7fe0"]}),
-           color="farbe", size=max(60, st_info["entfernung_km"] * 25), height=260)
+    st.map(pd.DataFrame({"lat": [lat], "lon": [lon]}), color="#e0621f", size=500,
+           zoom=11, height=260)
     st.caption(T["punkte"])
 
 if not f["bereiche"]:
     st.info(T["bereiche_fehlen"])
     st.stop()
 
-jahre = klimadaten.jahreswerte(daten, hitze_grenze, regen_grenze)
 kennzahlen = klimadaten.zusammenfassung(jahre, frueher, spaeter)["kennzahlen"]
 n_a = min(kennzahlen[k]["jahre_referenz"] for k, _, _ in GEFAHREN.values())
 n_b = min(kennzahlen[k]["jahre_aktuell"] for k, _, _ in GEFAHREN.values())
@@ -754,7 +754,7 @@ if top["bewertung"] != "niedrig":
         risiko=T["stufe"][top["bewertung"]], a=zahlen(a, b)[0], b=zahlen(a, b)[1]))
 else:
     st.info("#### " + T["fazit_niedrig"])
-st.caption(T["quelle"].format(station=st_info["name"], km=st_info["entfernung_km"]))
+st.caption(T["quelle"].format(von=st_info["von"], bis=st_info["bis"]))
 if min(n_a, n_b) < 25:
     st.caption(T["wenig_jahre"].format(n_a=n_a, n_b=n_b))
 
@@ -847,7 +847,7 @@ zahlensaetze = [T["bank_zahl"].format(
     name=T["namen"][spalte], a=zahlen(*werte(g))[0], b=zahlen(*werte(g))[1],
     frueher=label_a, spaeter=label_b, risiko=T["stufe"][nach_gefahr[g]["bewertung"]])
     for g, (spalte, _, _) in GEFAHREN.items()]
-bankpunkte = [T["bank_pruefung"].format(station=st_info["name"], km=st_info["entfernung_km"]),
+bankpunkte = [T["bank_pruefung"].format(von=st_info["von"], bis=st_info["bis"]),
               *zahlensaetze,
               T["bank_invest"].format(liste="; ".join(
                   hp.text(x, "de", SPRACH_INDEX) for x in stufen["bank"][0])),
@@ -867,7 +867,7 @@ if agent:
         "business_description": f["beschreibung"].strip() or ", ".join(
             T["betriebe"].get(x, x) for x in f["bereiche"]),
         "weather_facts": " ".join([T["bank_pruefung"].format(
-            station=st_info["name"], km=st_info["entfernung_km"]), *zahlensaetze, T["bank_grenze"]]),
+            von=st_info["von"], bis=st_info["bis"]), *zahlensaetze, T["bank_grenze"]]),
         "recommended_actions": " ".join(f"{i}. {x}." for i, x in enumerate(aktionen, 1)),
         "bank_talking_points": " ".join(bankpunkte),
     }, T["gespraech"], "de" if sprache == "Deutsch" else "en", key=f"stimme_{f['uid']}")
@@ -912,7 +912,7 @@ bericht = T["bericht"].format(
     firma=firmenname, adresse=f"{f['adresse'] or f['name']} ({lat:.5f}, {lon:.5f})",
     beschreibung=" ".join(f["beschreibung"].split()) or "-",
     betrieb=", ".join(T["betriebe"].get(x, x) for x in f["bereiche"]),
-    station=st_info["name"], id=st_info["id"], km=st_info["entfernung_km"],
+    von=st_info["von"], bis=st_info["bis"],
     tabelle=anzeige.to_markdown(), hitze=hitze_grenze, regen=regen_grenze,
     liste="\n\n".join(
         f"### {T['stufe_titel'][k]}\n\n" + "\n".join(f"- {bank_zeile(x)}" for x in liste_)
@@ -926,5 +926,5 @@ with st.expander(T["details"]):
     st.dataframe(anzeige, width="stretch")
     st.markdown(T["risiko_regel"].format(spaeter=label_b))
     st.caption(T["methode"].format(
-        station=st_info["name"], id=st_info["id"], von=st_info["von"], bis=st_info["bis"],
+        zelle=f"{st_info['zeile']}/{st_info['spalte']}", von=st_info["von"], bis=st_info["bis"],
         n_a=n_a, n_b=n_b))
