@@ -242,8 +242,8 @@ STIL += """<style>
 def stil(schritt=0, dunkel=False, streifen_farben=None):
     """Globales Aussehen. Der Animationsname wechselt mit dem Schritt, deshalb blendet
     jede neue Seite weich ein, waehrend normale Aktualisierungen ruhig bleiben.
-    Hintergrund: Umgebungsvariable KLIMA_HINTERGRUND (himmel, landschaft, streifen, aurora)."""
-    name = os.environ.get("KLIMA_HINTERGRUND", "himmel")
+    Hintergrund: Huegel (Standard); zum Ausprobieren KLIMA_HINTERGRUND=himmel|streifen|aurora."""
+    name = os.environ.get("KLIMA_HINTERGRUND", "landschaft")
     # Nur Deckkraft und 'top' animieren: 'transform' wuerde den festen Assistenten-Knopf verschieben
     st.html(STIL + "<style>" + _hintergrund(name, dunkel, streifen_farben) + (NACHT if dunkel else "")
             + f"""[data-testid="stMainBlockContainer"] {{ position: relative;

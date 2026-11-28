@@ -154,13 +154,14 @@ TEXTE = {
         "weiter_interview": "Weiter zum Interview",
         "begruessung_interview": "Hallo! Ich stelle Ihnen ein paar kurze Fragen zu Ihrem Betrieb. "
                                  "Damit wird die Einschätzung genauer. Können wir anfangen?",
-        "kontext_interview": "Deine Aufgabe auf dieser Seite: ein kurzes Interview. Stelle nacheinander "
-                             "höchstens drei kurze Fragen, eine pro Antwort, um wetterempfindliche Stellen "
-                             "zu finden (zum Beispiel: Ist das Lager im Freien überdacht? Gibt es eine "
-                             "Entwässerung? Hat die Halle Lüftung oder Kühlung? Wird draußen gearbeitet?). "
-                             "Passe die Fragen an Tätigkeit, Website und Messwerte an. Fasse am Ende die "
-                             "erkannten Schwachstellen in zwei bis drei Punkten zusammen und bitte den "
-                             "Nutzer, die Antworten auch im Chat auf der Seite einzugeben.",
+        "kontext_interview": "Deine Aufgabe auf dieser Seite: das Interview zur Anfälligkeit des Betriebs "
+                             "führen, gemeinsam mit dem Chat auf der Seite. Stelle immer genau die aktuelle "
+                             "Frage aus dem Chat, in eigenen, einfachen Worten, und warte auf die Antwort. "
+                             "Die gesprochene Antwort wird automatisch im Chat gespeichert; danach bekommst "
+                             "du die nächste Frage als Update. Erfinde keine eigenen Fragen.",
+        "kontext_frage": "Aktuelle Frage im Chat: {frage}",
+        "kontext_fertig": "Das Interview ist fertig. Erkannte Punkte: {liste}. Fasse sie kurz zusammen "
+                          "und sage, dass es mit 'Was kann ich tun?' weitergeht.",
         "weiter_bank": "Weiter zum Bankgespräch",
         "neuer_check": "Neuen Standort prüfen",
         "begruessung_start": "Hallo! Ich bin Ihre Klima-Assistentin. Ich erkläre Ihnen gern, was "
@@ -371,13 +372,14 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "weiter_interview": "On to the interview",
         "begruessung_interview": "Hello! I'll ask you a few short questions about your business. "
                                  "That makes the assessment more accurate. Shall we start?",
-        "kontext_interview": "Your task on this page: a short interview. Ask at most three short "
-                             "questions, one per answer, to find weather-sensitive spots (for example: Is "
-                             "the outdoor storage covered? Is there drainage? Does the hall have "
-                             "ventilation or cooling? Do people work outdoors?). Fit the questions to the "
-                             "activity, the website and the measured values. At the end, sum up the weak "
-                             "points in two or three bullet points and ask the user to also enter the "
-                             "answers in the chat on the page.",
+        "kontext_interview": "Your task on this page: run the vulnerability interview together with the "
+                             "chat on the page. Always ask exactly the current question from the chat, in "
+                             "your own simple words, and wait for the answer. The spoken answer is saved "
+                             "in the chat automatically; then you get the next question as an update. "
+                             "Do not make up your own questions.",
+        "kontext_frage": "Current question in the chat: {frage}",
+        "kontext_fertig": "The interview is finished. Points found: {liste}. Sum them up briefly and "
+                          "say that 'What can I do?' is the next step.",
         "weiter_bank": "On to the bank meeting",
         "neuer_check": "Check another location",
         "begruessung_start": "Hello! I'm your climate assistant. I'm happy to explain what you see "
@@ -737,6 +739,15 @@ def navigation(zurueck=None, weiter=None, weiter_text="", gesperrt=False, weiter
                       key=f"weiter_{schritt}")
 
 
+def stimme_antwort():
+    """Gesprochene Antwort im Interview: wie eine getippte Antwort auf die offene Frage."""
+    firma_jetzt = st.session_state.get("firma")
+    wert = st.session_state.get("stimme")
+    antwort = wert.get("antwort") if hasattr(wert, "get") else None
+    if firma_jetzt and antwort and st.session_state.get("schritt") == 4:
+        iv.antwort_von_stimme(str(firma_jetzt.get("osm") or firma_jetzt.get("name")), antwort)
+
+
 def assistent_zeigen(wetter="", massnahmen_liste="", bank=""):
     """Sprachassistent unten rechts, auf jeder Seite. Er bekommt den Seiteninhalt als Kontext."""
     agent = sp.einstellung("ELEVENLABS_AGENT_ID")
@@ -747,6 +758,13 @@ def assistent_zeigen(wetter="", massnahmen_liste="", bank=""):
     teile = [T["kontext_seite"].format(seite=T["seiten"][schritt])]
     if schritt == 4:
         teile.append(T["kontext_interview"])
+        schluessel = str(firma_jetzt.get("osm") or firma_jetzt.get("name"))
+        frage = iv.offene_frage(schluessel)
+        if frage:
+            teile.append(T["kontext_frage"].format(frage=frage))
+        else:
+            punkte = [text for _, _, text in iv.befunde_liste(iv.zustand(schluessel), SPRACH_INDEX)]
+            teile.append(T["kontext_fertig"].format(liste="; ".join(punkte) or "–"))
     name = ort = ""
     if firma_jetzt:
         name = firma_jetzt.get("firmenname", "").strip() or firma_jetzt.get("name", "")
@@ -773,7 +791,7 @@ def assistent_zeigen(wetter="", massnahmen_liste="", bank=""):
             "recommended_actions": massnahmen_liste or offen,
             "bank_talking_points": bank or offen,
         }, T["gespraech"], "de" if sprache == "Deutsch" else "en", key="stimme",
-            kontext="\n".join(teile))
+            kontext="\n".join(teile), bei_antwort=stimme_antwort if schritt == 4 else None)
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
@@ -1063,7 +1081,6 @@ if schritt == 3:
 
 # ======================= Schritt 4: Interview =======================
 if schritt == 4:
-    assistent_zeigen(wetter_fakten)          # Figur zuerst, die KI-Frage kann dauern
     # 2b) KI-Klimaberater: Interview zur Anfaelligkeit des Betriebs
     iv_gefaehrdung = {b["gefahr"]: b["gefaehrdung"] for b in bewertungen}
     iv.abschnitt(
@@ -1076,6 +1093,7 @@ if schritt == 4:
                                       b=zahlen(*werte(g))[1])
                  for g, (spalte, _, _) in GEFAHREN.items()},
         sprache_index=SPRACH_INDEX, ki_sprache=KI_SPRACHE)
+    assistent_zeigen(wetter_fakten)          # kennt jetzt die aktuelle Frage aus dem Chat
     navigation(3, 5, T["weiter_massnahmen"])
 
 # ======================= Massnahmen berechnen (Schritt 5 und Bericht) ===============

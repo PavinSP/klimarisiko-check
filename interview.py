@@ -584,6 +584,24 @@ def zustand(schluessel):
                                         "befunde": []})
 
 
+def antwort_von_stimme(schluessel, text):
+    """Gesprochene Antwort (Sprachassistent) wie eine getippte Antwort auf die offene Frage."""
+    z = zustand(schluessel)
+    text = (text or "").strip()
+    if not text or not z.get("offen_text"):
+        return False
+    z["verlauf"].append((z["offen_text"], text, z.get("offen_gefahr")))
+    if z["modus"] == "katalog" and z.get("offen_id"):
+        z["antworten"][z["offen_id"]] = antwort_aus_text(text)
+    z["offen_text"] = None                       # beantwortet; die naechste Frage folgt
+    return True
+
+
+def offene_frage(schluessel):
+    """Die Frage, die gerade im Chat steht (oder None, wenn das Interview fertig ist)."""
+    return zustand(schluessel).get("offen_text")
+
+
 def anpassung_fuer(schluessel):
     """Wirkung des Interviews auf die Anfaelligkeit, fuer risiko.bewerte()."""
     return wirkung(befunde_liste(zustand(schluessel), 0))
@@ -654,6 +672,7 @@ def abschnitt(schluessel, profil, gefaehrdung, gruende, wetter, sprache_index, k
                     frage_text = f"{gruende[gefahr]}. {frage_text}"
 
         if frage_text is None:
+            z["offen_text"] = None
             with st.chat_message("assistant"):
                 st.markdown(T["fertig"] if z["verlauf"] else T["keine_fragen"])
         else:

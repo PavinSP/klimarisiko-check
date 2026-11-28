@@ -111,7 +111,7 @@ button:disabled { opacity: .6; cursor: wait; }
 """
 
 _JS = figuren.JS + """
-export default function ({ data, parentElement }) {
+export default function ({ data, parentElement, setTriggerValue }) {
   const knopf = parentElement.querySelector("button");
   const status = parentElement.querySelector(".status");
   const verlauf = parentElement.querySelector(".verlauf");
@@ -155,6 +155,8 @@ export default function ({ data, parentElement }) {
         },
         onMessage: ({ message, role, source }) => {
           const vomNutzer = (role || source) === "user";
+          // Im Interview zaehlt die gesprochene Antwort wie eine getippte
+          if (vomNutzer && z.daten?.interview && message?.trim()) z.senden?.("antwort", message.trim());
           if (!vomNutzer) figur?.sage(message);          // Untertitel in der Sprechblase
           const zeile = document.createElement("p");
           zeile.textContent = (vomNutzer ? "🗣️ " : "🤖 ") + message;
@@ -190,6 +192,7 @@ export default function ({ data, parentElement }) {
 
   // Seite gewechselt oder neue Daten: dem laufenden Gespraech mitteilen, was jetzt zu sehen ist
   z.daten = data;
+  z.senden = setTriggerValue;
   if (z.gespraech && data.kontext && data.kontext !== z.kontext) {
     try { z.gespraech.sendContextualUpdate?.(data.kontext); z.kontext = data.kontext; } catch {}
   }
@@ -205,7 +208,7 @@ export default function ({ data, parentElement }) {
 _assistent = st.components.v2.component("klima_sprachassistent", html=_HTML, css=_CSS, js=_JS)
 
 
-def assistent(agent, variablen, texte, sprache, key, kontext=""):
+def assistent(agent, variablen, texte, sprache, key, kontext="", bei_antwort=None):
     """Knopf zum Starten und Beenden des Gespraechs mit dem Agenten.
 
     kontext: was gerade auf der Seite steht (und was die Firmen-Website sagt). Wird beim
@@ -217,4 +220,5 @@ def assistent(agent, variablen, texte, sprache, key, kontext=""):
     _assistent(key=key, data={"agent": agent, "variablen": variablen, "texte": texte, "sdk": SDK,
                               "sprache": sprache if erlaubt else None, "stimme": stimme_id or None,
                               "figur": {"svg": gewaehlt["svg"], "name": gewaehlt["name"]},
-                              "kontext": kontext})
+                              "kontext": kontext, "interview": bool(bei_antwort)},
+               **({"on_antwort_change": bei_antwort} if bei_antwort else {}))
