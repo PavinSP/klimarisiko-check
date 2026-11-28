@@ -66,11 +66,51 @@ def bereiche_erkennen(text):
 # ----------------------------------------------------------------------
 # Suche
 # ----------------------------------------------------------------------
+# Rechtsformen und Fuellwoerter helfen der Suche nicht, sie fuehren eher zu Zufallstreffern
+RECHTSFORMEN = {"gmbh", "mbh", "co", "kg", "ag", "ug", "ohg", "gbr", "ek", "e", "k", "haftungsbeschrankt",
+                "und", "and", "der", "die", "das", "in", "am", "an", "im"}
+
+
+def _norm(text):
+    text = (text or "").casefold()
+    for alt, neu in (("ä", "a"), ("ö", "o"), ("ü", "u"), ("ß", "ss")):
+        text = text.replace(alt, neu)
+    return re.sub(r"[^a-z0-9]+", " ", text).strip()
+
+
+def suchwoerter(text):
+    """Woerter, die eine Firma oder Adresse wirklich kennzeichnen."""
+    return [w for w in _norm(text).split() if w not in RECHTSFORMEN and (len(w) >= 2 or w.isdigit())]
+
+
+def _treffer_passt(t, woerter):
+    """(Name-Treffer, Gesamt-Treffer), oder None wenn der Vorschlag nicht zur Suche passt.
+    Firmen muessen die Haelfte der Suchwoerter im NAMEN haben, Adressen in Name und Adresse."""
+    if not woerter:
+        return (0, 0)
+    name, alles = _norm(t["name"]), _norm(f"{t['name']} {t['adresse']}")
+    im_namen = sum(w in name for w in woerter)
+    gesamt = sum(w in alles for w in woerter)
+    noetig = (len(woerter) + 1) // 2
+    if (im_namen if t["ist_firma"] else gesamt) < noetig:
+        return None
+    return (im_namen, gesamt)
+
+
 @st.cache_data(ttl=3600, show_spinner=False)
 def suche(text):
-    """Vorschlaege fuer Firmen und Adressen in Deutschland."""
-    antwort = requests.get(PHOTON, headers=KOPF, timeout=10, params={
-        "q": text, "limit": 10, "lang": "de", "bbox": "5.8,47.2,15.1,55.1"})
+    """Vorschlaege fuer Firmen und Adressen in Deutschland, beste zuerst."""
+    woerter = suchwoerter(text)
+    # Originalschreibweise behalten (Umlaute), nur Rechtsformen und Zeichen wie '&' weglassen
+    roh = re.findall(r"[^\s&+,;/()]+", text)
+    anfrage = " ".join(w for w in roh if _norm(w) and _norm(w) not in RECHTSFORMEN) or text
+    firmensuche = any(w in ("gmbh", "kg", "ag", "ug", "ohg", "gbr", "mbh") for w in _norm(text).split())
+    for versuch in range(2):                      # der oeffentliche Dienst antwortet manchmal 503
+        antwort = requests.get(PHOTON, headers=KOPF, timeout=10, params={
+            "q": anfrage, "limit": 15, "lang": "de", "bbox": "5.8,47.2,15.1,55.1"})
+        if antwort.status_code < 500:
+            break
+        time.sleep(1)
     antwort.raise_for_status()
     treffer, gesehen = [], set()
     for f in antwort.json().get("features", []):
@@ -93,7 +133,13 @@ def suche(text):
             "name": name, "adresse": adresse, "lat": lat, "lon": lon, "ist_firma": ist_firma,
             "art": art, "osm": f"{p.get('osm_type', '')}{p.get('osm_id', '')}",
         })
-    return treffer[:6]
+    bewertet = [(_treffer_passt(t, woerter), i, t) for i, t in enumerate(treffer)]
+    passend = sorted([(w, i, t) for w, i, t in bewertet if w is not None],
+                     key=lambda x: (-x[0][0], not x[2]["ist_firma"], -x[0][1], x[1]))
+    # Mit "GmbH", "KG" usw. wird eine Firma gesucht: dann keine Strassen dazwischen
+    if firmensuche and any(t["ist_firma"] for _, _, t in passend):
+        passend = [x for x in passend if x[2]["ist_firma"]]
+    return [t for _, _, t in passend][:6]
 
 
 @st.cache_data(ttl=3600, show_spinner=False)

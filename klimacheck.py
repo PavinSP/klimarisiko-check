@@ -217,7 +217,8 @@ TEXTE = {
         "suche": "Firmenname und Ort, oder Adresse",
         "suche_beispiel": "z. B. SEHO Systems Kreuzwertheim",
         "datenschutz": "Die Suche läuft über OpenStreetMap.",
-        "nichts": "Nichts gefunden. Geben Sie Straße, Hausnummer und Ort ein.",
+        "nichts": "Nicht gefunden. Nicht jede Firma steht auf OpenStreetMap: Suchen Sie die Adresse "
+                  "(Straße, Hausnummer, Ort) und tragen Sie den Firmennamen im nächsten Schritt ein.",
         "suchfehler": "Die Suche ist gerade nicht erreichbar: {fehler}",
         "aendern": "Andere Firma",
         "name": "Firmenname",
@@ -451,7 +452,8 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "suche": "Company name and town, or address",
         "suche_beispiel": "e.g. SEHO Systems Kreuzwertheim",
         "datenschutz": "Search uses OpenStreetMap.",
-        "nichts": "Nothing found. Enter street, house number and town.",
+        "nichts": "Not found. Not every company is on OpenStreetMap: search for the address "
+                  "(street, house number, town) and enter the company name in the next step.",
         "suchfehler": "Search is not reachable right now: {fehler}",
         "aendern": "Other company",
         "name": "Company name",
