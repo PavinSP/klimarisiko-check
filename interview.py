@@ -454,15 +454,17 @@ Themen, die oft wichtig sind (nur Anregung, wähle was zu diesem Betrieb passt u
 {THEMEN_HINWEIS}
 
 Stelle die nächste Frage:
+- So einfach, dass es die eigene Oma sofort versteht: höchstens 15 Wörter, nur EIN Ding pro
+  Frage, Alltagswörter (Dach, Fenster, Keller, Hof, Lager, Halle), keine Fachwörter, kein
+  "oder"-Stapel, den Firmennamen NICHT nennen (sagen Sie "Ihr", "bei Ihnen").
 - Konkret zu den Gebäuden, Materialien, Maschinen, Fahrzeugen, Abläufen oder Leuten DIESES
-  Betriebs, nenne sie beim Namen. Keine Frage, die auf jeden beliebigen Betrieb passt.
+  Betriebs ("Ihr Holzlager", "Ihre Halle"). Keine Frage, die auf jeden beliebigen Betrieb passt.
 - Baue auf der letzten Antwort auf: Bei einer Schwachstelle oder Unklarheit höchstens EINE
   gezielte Nachfrage, sonst ein neues Thema. Höchstens 2 Fragen hintereinander zur selben
   Gefahr, dann die nächste Gefahr.
 - Reihenfolge der Gefahren nach dem Risiko am Standort. Gefahren mit Risiko "gering" nur,
   wenn der Betrieb klar betroffen ist.
-- Eine einzige Frage, mit Ja/Nein oder wenigen Worten zu beantworten, höchstens 30 Wörter,
-  einfache Sprache, unbedingt auf {sprache}.
+- Eine einzige Frage, mit Ja/Nein oder wenigen Worten zu beantworten, unbedingt auf {sprache}.
 - KEINE Zahlen und keine Wetterwerte in der Frage: Die App zeigt die gemessenen Werte selbst
   neben der Frage an. Kein Einleitungssatz, nur die Frage.
 "fertig": true, wenn die wichtigen Punkte für die Gefahren mit erhöhtem oder hohem Risiko
@@ -584,11 +586,23 @@ def zustand(schluessel):
                                         "befunde": []})
 
 
+# Zoegern ist keine Antwort: sonst springt der Chat weiter, waehrend die Figur noch wartet
+FUELLWOERTER = {"um", "umm", "uh", "uhh", "uhm", "er", "erm", "ah", "eh", "hm", "hmm", "mhm",
+                "äh", "ähm", "öh", "öhm", "ehm", "also", "so", "well", "naja", "moment", "wait",
+                "warte", "warten", "let", "me", "think", "lass", "mich", "überlegen", "mal", "sehen"}
+
+
+def ist_zoegern(text):
+    """True, wenn nur gezoegert wird (z. B. 'Um, uh,' oder 'Ähm, Moment')."""
+    woerter = re.findall(r"[a-zäöüß]+", (text or "").lower())
+    return not woerter or all(w in FUELLWOERTER for w in woerter)
+
+
 def antwort_von_stimme(schluessel, text):
     """Gesprochene Antwort (Sprachassistent) wie eine getippte Antwort auf die offene Frage."""
     z = zustand(schluessel)
     text = (text or "").strip()
-    if not text or not z.get("offen_text"):
+    if not text or not z.get("offen_text") or ist_zoegern(text):
         return False
     z["verlauf"].append((z["offen_text"], text, z.get("offen_gefahr")))
     if z["modus"] == "katalog" and z.get("offen_id"):

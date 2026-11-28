@@ -172,7 +172,10 @@ TEXTE = {
                              "führen, gemeinsam mit dem Chat auf der Seite. Stelle immer genau die aktuelle "
                              "Frage aus dem Chat, in eigenen, einfachen Worten, und warte auf die Antwort. "
                              "Die gesprochene Antwort wird automatisch im Chat gespeichert; danach bekommst "
-                             "du die nächste Frage als Update. Erfinde keine eigenen Fragen.",
+                             "du die nächste Frage als Update. Erfinde keine eigenen Fragen. Frage so "
+                             "einfach, dass es eine Oma versteht. Zögert der Nutzer nur (ähm, uh, "
+                             "Moment), speichert die App nichts: warte freundlich oder wiederhole "
+                             "die Frage. Stelle eine neue Frage erst, wenn sie als Update kommt.",
         "kontext_frage": "Aktuelle Frage im Chat: {frage}",
         "kontext_fertig": "Das Interview ist fertig. Erkannte Punkte: {liste}. Fasse sie kurz zusammen "
                           "und sage, dass es mit 'Was kann ich tun?' weitergeht.",
@@ -403,7 +406,10 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
                              "chat on the page. Always ask exactly the current question from the chat, in "
                              "your own simple words, and wait for the answer. The spoken answer is saved "
                              "in the chat automatically; then you get the next question as an update. "
-                             "Do not make up your own questions.",
+                             "Do not make up your own questions. Ask so simply that a grandma "
+                             "understands. If the user only hesitates (um, uh, wait), the app saves "
+                             "nothing: wait kindly or repeat the question. Only ask a new question "
+                             "once it arrives as an update.",
         "kontext_frage": "Current question in the chat: {frage}",
         "kontext_fertig": "The interview is finished. Points found: {liste}. Sum them up briefly and "
                           "say that 'What can I do?' is the next step.",
