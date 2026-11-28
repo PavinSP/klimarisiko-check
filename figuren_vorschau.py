@@ -69,7 +69,7 @@ export default function ({ data, parentElement }) {
                                 ende: () => { aus = false; clearTimeout(timer); s.weg(); } });
     s.lautstaerke(() => ({ aus: sprechen(), ein: zuhoeren() }));
     const ablauf = [["verbinde", "…", 1500],
-      ["spricht", "Hallo! Soll ich Ihnen Ihren Klimarisiko-Check erklären?", 3500],
+      ["spricht", "Hallo! Ich bin die Klimafee. Soll ich Ihnen Ihren Klimacheck erklären?", 3500],
       ["hoert", "", 2500],
       ["spricht", "Gern. Am stärksten zugenommen haben bei Ihnen die Hitzetage.", 4000],
       ["hoert", "", 3000]];
