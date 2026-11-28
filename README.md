@@ -9,9 +9,11 @@ Jahrzehnte verändert haben, und schlägt 3 Maßnahmen vor.
 ## Start
 
 ```
-pip install -U streamlit pandas requests tabulate
+pip install -r requirements.txt
 streamlit run klimacheck.py
 ```
+
+Online-Demo: Streamlit Community Cloud, aktualisiert sich bei jedem Push auf `main`.
 
 ## Wie es funktioniert
 
