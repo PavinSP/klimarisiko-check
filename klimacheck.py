@@ -14,16 +14,19 @@ import streamlit as st
 
 import firma as fm
 import handlungsplan as hp
-import hyras
 import klimadaten
+import raster
 import risiko
 import stimme as sp
 
 
+raster.vorbereiten()          # DWD-Jahresraster schon beim Start im Hintergrund laden
+
+
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
 def lade_standort(lat, lon, _fortschritt=None):
-    """Jahreskennzahlen der 1-km-Rasterzelle am Standort (DWD HYRAS, ab 1951, siehe hyras.py)."""
-    return hyras.jahreswerte(lat, lon, _fortschritt)
+    """Jahreskennzahlen der 1-km-Rasterzelle am Standort (DWD-Jahresraster, siehe raster.py)."""
+    return raster.jahreswerte(lat, lon, _fortschritt)
 
 
 # ----------------------------------------------------------------------
@@ -179,7 +182,7 @@ TEXTE = {
                            "(Anleitung: docs/elevenlabs-agent.md).",
         "bank": "Das sagen Sie der Bank",
         "bank_pruefung": "Wir haben die Wetterdaten genau für unseren Standort geprüft: "
-                         "1-km-Raster des Deutschen Wetterdienstes (HYRAS), {von}–{bis}.",
+                         "1-km-Jahresraster des Deutschen Wetterdienstes, {von}–{bis}.",
         "bank_zahl": "{name} pro Jahr: {a} ({frueher}), {b} ({spaeter}). Risiko für uns: {risiko}.",
         "bank_massnahmen": "Diese Maßnahmen wurden uns vorgeschlagen: {liste}.",
         "bank_grenze": "Das sind Messwerte der Vergangenheit, keine Prognose und kein Gutachten.",
@@ -204,7 +207,7 @@ TEXTE = {
                         "(Stufe: {risiko}): von {a} auf {b} pro Jahr.",
         "fazit_niedrig": "Alle drei Risiken sind für Ihren Betrieb gering.",
         "quelle": "Wetterdaten genau für Ihren Standort: 1-km-Rasterzelle des Deutschen "
-                  "Wetterdienstes (HYRAS), {von}–{bis}. Keine Prognose.",
+                  "Wetterdienstes, {von}–{bis}. Keine Prognose.",
         "namen": {"hitzetage": "Hitzetage", "frosttage": "Frosttage",
                   "starkregentage": "Starkregentage"},
         "regel": {"hitze": "Tage ab {hitze} °C", "regen": "Tage ab {regen} mm Regen",
@@ -252,7 +255,7 @@ TEXTE = {
                     "trend": "Trend pro Jahrzehnt", "gefaehrdung": "Gefährdung (0–3)",
                     "anfaelligkeit": "Anfälligkeit (0–2)", "punkte": "Punkte",
                     "risiko": "Risiko"},
-        "methode": "DWD HYRAS-DE: aus allen DWD-Stationen interpoliertes 1-km-Raster "
+        "methode": "DWD-Jahresraster: aus allen DWD-Stationen mit Höhenkorrektur interpoliertes 1-km-Raster "
                    "(Zelle {zelle}), {von}–{bis}. Mittelwerte aus {n_a} bzw. {n_b} Jahren.",
         "risiko_regel": "**Risiko-Punkte = Gefährdung am Standort (0–3) + Anfälligkeit des "
                         "Betriebs (0–2).** 0–1 gering, 2–3 mittel, 4–5 hoch.  \n"
@@ -270,7 +273,7 @@ TEXTE = {
 **Tätigkeit:** {beschreibung}
 **Bereiche:** {betrieb}
 **Wetterdaten:** 1-km-Rasterzelle am Standort, {von}–{bis}
-**Datenquelle:** Deutscher Wetterdienst, HYRAS-DE (Tageswerte), Open Data
+**Datenquelle:** Deutscher Wetterdienst, 1-km-Jahresraster (grids_germany/annual), Open Data
 
 ## Risikoeinschätzung (Tage pro Jahr)
 
@@ -338,8 +341,8 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
                              "to ElevenLabs.",
         "assistent_fehlt": "Voice assistant not set up yet (guide: docs/elevenlabs-agent.md).",
         "bank": "What to tell your bank",
-        "bank_pruefung": "We checked the weather data for our exact location: 1 km grid of the "
-                         "German Weather Service (HYRAS), {von}–{bis}.",
+        "bank_pruefung": "We checked the weather data for our exact location: 1 km annual grid of the "
+                         "German Weather Service, {von}–{bis}.",
         "bank_zahl": "{name} a year: {a} ({frueher}), {b} ({spaeter}). Risk for us: {risiko}.",
         "bank_massnahmen": "These actions were suggested to us: {liste}.",
         "bank_grenze": "These are past measurements, not a forecast or an expert report.",
@@ -363,7 +366,7 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
                         "(level: {risiko}): from {a} to {b} a year.",
         "fazit_niedrig": "All three risks are low for your business.",
         "quelle": "Weather data for your exact location: 1 km grid cell from the German "
-                  "Weather Service (HYRAS), {von}–{bis}. Not a forecast.",
+                  "Weather Service, {von}–{bis}. Not a forecast.",
         "namen": {"hitzetage": "Hot days", "frosttage": "Frost days",
                   "starkregentage": "Heavy rain days"},
         "regel": {"hitze": "Days of {hitze} °C or more", "regen": "Days with {regen} mm of rain or more",
@@ -409,7 +412,7 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
                     "trend": "Trend per decade", "gefaehrdung": "Exposure (0–3)",
                     "anfaelligkeit": "Vulnerability (0–2)", "punkte": "Points",
                     "risiko": "Risk"},
-        "methode": "DWD HYRAS-DE: 1 km grid interpolated from all DWD stations "
+        "methode": "DWD annual grids: 1 km grid interpolated from all DWD stations with height correction "
                    "(cell {zelle}), {von}–{bis}. Averages from {n_a} and {n_b} years.",
         "risiko_regel": "**Risk points = exposure at the location (0–3) + vulnerability of the "
                         "business (0–2).** 0–1 low, 2–3 medium, 4–5 high.  \n"
@@ -430,7 +433,7 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
 **Activity:** {beschreibung}
 **Areas:** {betrieb}
 **Weather data:** 1 km grid cell at the location, {von}–{bis}
-**Data source:** German Weather Service (DWD), HYRAS-DE (daily values), Open Data
+**Data source:** German Weather Service (DWD), 1 km annual grids (grids_germany/annual), Open Data
 
 ## Risk assessment (days per year)
 
