@@ -175,11 +175,11 @@ CSS = """
 @keyframes schweben { 0%, 100% { translate: 0 0 } 25% { translate: -28px -18px }
                       50% { translate: -6px -32px } 75% { translate: -36px -6px } }
 @keyframes rein { from { scale: .2; opacity: 0 } }
-.blase { position: absolute; bottom: 100%; right: 10px; width: max-content; max-width: 250px;
+.blase { position: absolute; bottom: 100%; right: 10px; width: max-content; max-width: 300px;
          margin-bottom: 6px; padding: 10px 14px; border-radius: 16px 16px 4px 16px;
          background: #ffffff; color: #1f2a37; font-size: 14px; line-height: 1.35;
          box-shadow: 0 6px 18px rgba(30, 50, 80, .18); display: -webkit-box;
-         -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+         -webkit-line-clamp: 6; transition: opacity .25s ease; -webkit-box-orient: vertical; overflow: hidden; }
 .blase[hidden] { display: none; }
 .stopp { position: absolute; top: 2px; right: 0; width: 30px; height: 30px; border-radius: 50%;
          border: 0; background: #ffffff; color: #c0392b; font-size: 13px; cursor: pointer;
@@ -257,10 +257,30 @@ function schwebendeFigur({ svg, name, endeText, ende }) {
   const halt = belebe(fig, () => quelle());
   const api = {
     zustand(z) { fig.dataset.zustand = z; },
-    sage(text) { blase.textContent = text || ""; blase.hidden = !text; },
+    // Lange Antworten in kurzen Stuecken (1-2 Saetze) zeigen, etwa im Sprechtempo
+    sage(text) {
+      clearTimeout(api.takt);
+      const t = (text || "").trim();
+      blase.hidden = !t;
+      if (!t) { blase.textContent = ""; return; }
+      const saetze = t.match(/[^.!?…]+[.!?…]*\\s*/g) || [t];
+      const teile = []; let stueck = "";
+      for (const satz of saetze) {
+        if (stueck && (stueck + satz).length > 160) { teile.push(stueck.trim()); stueck = satz; }
+        else stueck += satz;
+      }
+      if (stueck.trim()) teile.push(stueck.trim());
+      let i = 0;
+      const weiter = () => {
+        blase.textContent = teile[i];
+        i += 1;
+        if (i < teile.length) api.takt = setTimeout(weiter, Math.max(2500, teile[i - 1].length * 65));
+      };
+      weiter();
+    },
     lautstaerke(f) { quelle = f; },
     weg(sofort) {
-      if (api.fort) return; api.fort = true;
+      if (api.fort) return; api.fort = true; clearTimeout(api.takt);
       schwebe.classList.add("geht");
       setTimeout(() => { halt(); host.remove(); }, sofort ? 0 : 850);
     },

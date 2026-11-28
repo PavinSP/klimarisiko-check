@@ -15,9 +15,11 @@ import streamlit as st
 import design
 import firma as fm
 import handlungsplan as hp
+import interview as iv
 import klimadaten
 import raster
 import risiko
+import simulator
 import stimme as sp
 
 
@@ -144,11 +146,21 @@ TEXTE = {
         "held_streifen": "Jeder Streifen ist ein Jahr: Hitzetage in Würzburg {von}–{bis}. "
                          "Blau = wenige, Rot = viele.",
         "los": "Standort prüfen  →",
-        "schritte": ["Standort", "Betrieb", "Ergebnis", "Maßnahmen", "Bank"],
+        "schritte": ["Standort", "Betrieb", "Ergebnis", "Interview", "Maßnahmen", "Bank"],
         "zurueck": "Zurück",
         "weiter_betrieb": "Weiter zum Betrieb",
         "weiter_ergebnis": "Weiter zur Auswertung",
         "weiter_massnahmen": "Was kann ich tun?",
+        "weiter_interview": "Weiter zum Interview",
+        "begruessung_interview": "Hallo! Ich stelle Ihnen ein paar kurze Fragen zu Ihrem Betrieb. "
+                                 "Damit wird die Einschätzung genauer. Können wir anfangen?",
+        "kontext_interview": "Deine Aufgabe auf dieser Seite: ein kurzes Interview. Stelle nacheinander "
+                             "höchstens drei kurze Fragen, eine pro Antwort, um wetterempfindliche Stellen "
+                             "zu finden (zum Beispiel: Ist das Lager im Freien überdacht? Gibt es eine "
+                             "Entwässerung? Hat die Halle Lüftung oder Kühlung? Wird draußen gearbeitet?). "
+                             "Passe die Fragen an Tätigkeit, Website und Messwerte an. Fasse am Ende die "
+                             "erkannten Schwachstellen in zwei bis drei Punkten zusammen und bitte den "
+                             "Nutzer, die Antworten auch im Chat auf der Seite einzugeben.",
         "weiter_bank": "Weiter zum Bankgespräch",
         "neuer_check": "Neuen Standort prüfen",
         "begruessung_start": "Hallo! Ich bin Ihre Klima-Assistentin. Ich erkläre Ihnen gern, was "
@@ -157,17 +169,20 @@ TEXTE = {
             "Startseite. Der Nutzer sieht die Frage 'Wie wetterfest ist Ihr Betrieb?' und Wärmestreifen: "
             "jeder Streifen ist ein Jahr mit den Hitzetagen in Würzburg, blau wenige, rot viele. "
             "Mit 'Standort prüfen' geht es los.",
-            "Schritt 1 von 5, Standort: Der Nutzer tippt Firmenname und Ort oder eine Adresse ein und wählt "
+            "Schritt 1 von 6, Standort: Der Nutzer tippt Firmenname und Ort oder eine Adresse ein und wählt "
             "einen Vorschlag aus der Liste (Suche über OpenStreetMap).",
-            "Schritt 2 von 5, Betrieb: Firmenname, Karte mit dem 1×1-km-Feld, das ausgewertet wird, "
+            "Schritt 2 von 6, Betrieb: Firmenname, Karte mit dem 1×1-km-Feld, das ausgewertet wird, "
             "Website (optional), Spracheingabe, Beschreibung des Betriebs und die wetterempfindlichen "
             "Bereiche. Ohne mindestens einen Bereich geht es nicht weiter.",
-            "Schritt 3 von 5, Ergebnis: Kernsatz zum größten Risiko, drei Karten (Hitzetage, Starkregentage, "
+            "Schritt 3 von 6, Ergebnis: Kernsatz zum größten Risiko, drei Karten (Hitzetage, Starkregentage, "
             "Frosttage) mit früher gegen heute und Risikostufe, die eigenen Hitze-Streifen und der Verlauf "
             "Jahr für Jahr mit Trend.",
-            "Schritt 4 von 5, Maßnahmen: drei Spalten. 'Selbst erledigen' (wenig Geld), 'Investieren' "
+            "Schritt 4 von 6, Interview: Der KI-Klimaberater stellt im Chat kurze Fragen zum Betrieb "
+            "(zum Beispiel, ob das Lager überdacht ist). Die Antworten verändern die Anfälligkeit "
+            "und damit die Risikostufen.",
+            "Schritt 5 von 6, Maßnahmen: drei Spalten. 'Selbst erledigen' (wenig Geld), 'Investieren' "
             "(Bank oder Förderprogramm, mit Kosten) und 'Absichern' (Versicherung, Notfallplan).",
-            "Schritt 5 von 5, Bank: Gesprächspunkte für die Bank, Kurzbericht zum Herunterladen und die "
+            "Schritt 6 von 6, Bank: Gesprächspunkte für die Bank, Kurzbericht zum Herunterladen und die "
             "Zahlen und Methode.",
         ],
         "kontext_seite": "Was der Nutzer gerade sieht: {seite}",
@@ -296,12 +311,13 @@ TEXTE = {
         "details": "Zahlen und Methode",
         "spalten": {"gefahr": "Gefahr", "aenderung": "Veränderung",
                     "trend": "Trend pro Jahrzehnt", "gefaehrdung": "Gefährdung (0–3)",
-                    "anfaelligkeit": "Anfälligkeit (0–2)", "punkte": "Punkte",
+                    "anfaelligkeit": "Anfälligkeit (0–3)", "punkte": "Punkte",
                     "risiko": "Risiko"},
         "methode": "DWD-Jahresraster: aus allen DWD-Stationen mit Höhenkorrektur interpoliertes 1-km-Raster "
                    "(Zelle {zelle}), {von}–{bis}. Mittelwerte aus {n_a} bzw. {n_b} Jahren.",
         "risiko_regel": "**Risiko-Punkte = Gefährdung am Standort (0–3) + Anfälligkeit des "
-                        "Betriebs (0–2).** 0–1 gering, 2–3 mittel, 4–5 hoch.  \n"
+                        "Betriebs (0–2, ±1 aus dem Interview).** 0–1 gering, 2–3 mittel, "
+                        "ab 4 hoch.  \n"
                         "Gefährdung: Stufe 0–2 nach Tagen pro Jahr im Zeitraum {spaeter} "
                         "(Hitze über 8 / 15, Starkregen über 2 / 4, Frost über 60 / 90), "
                         "+1 bei steigendem, −1 bei fallendem Trend. Ein Trend zählt nur, wenn "
@@ -347,11 +363,21 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "held_streifen": "Each stripe is one year: hot days in Würzburg {von}–{bis}. "
                          "Blue = few, red = many.",
         "los": "Check your location  →",
-        "schritte": ["Location", "Business", "Result", "Actions", "Bank"],
+        "schritte": ["Location", "Business", "Result", "Interview", "Actions", "Bank"],
         "zurueck": "Back",
         "weiter_betrieb": "On to your business",
         "weiter_ergebnis": "Show the analysis",
         "weiter_massnahmen": "What can I do?",
+        "weiter_interview": "On to the interview",
+        "begruessung_interview": "Hello! I'll ask you a few short questions about your business. "
+                                 "That makes the assessment more accurate. Shall we start?",
+        "kontext_interview": "Your task on this page: a short interview. Ask at most three short "
+                             "questions, one per answer, to find weather-sensitive spots (for example: Is "
+                             "the outdoor storage covered? Is there drainage? Does the hall have "
+                             "ventilation or cooling? Do people work outdoors?). Fit the questions to the "
+                             "activity, the website and the measured values. At the end, sum up the weak "
+                             "points in two or three bullet points and ask the user to also enter the "
+                             "answers in the chat on the page.",
         "weiter_bank": "On to the bank meeting",
         "neuer_check": "Check another location",
         "begruessung_start": "Hello! I'm your climate assistant. I'm happy to explain what you see "
@@ -360,17 +386,20 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
             "Start page. The user sees the question 'How weatherproof is your business?' and warming "
             "stripes: each stripe is one year of hot days in Würzburg, blue few, red many. "
             "'Check your location' starts the check.",
-            "Step 1 of 5, location: the user types a company name and town or an address and picks a "
+            "Step 1 of 6, location: the user types a company name and town or an address and picks a "
             "suggestion from the list (search via OpenStreetMap).",
-            "Step 2 of 5, business: company name, a map with the 1×1 km square that is analysed, website "
+            "Step 2 of 6, business: company name, a map with the 1×1 km square that is analysed, website "
             "(optional), voice input, a description of the business and the weather-sensitive areas. "
             "At least one area is needed to continue.",
-            "Step 3 of 5, result: a key sentence about the biggest risk, three cards (hot days, heavy rain "
+            "Step 3 of 6, result: a key sentence about the biggest risk, three cards (hot days, heavy rain "
             "days, frost days) comparing then and now with a risk level, the user's own heat stripes and "
             "the year-by-year chart with the trend.",
-            "Step 4 of 5, actions: three columns. 'Do it yourself' (little money), 'Invest' (bank or "
+            "Step 4 of 6, interview: the AI climate advisor asks short questions about the business in "
+            "a chat (for example whether the storage is covered). The answers change the "
+            "vulnerability and therefore the risk levels.",
+            "Step 5 of 6, actions: three columns. 'Do it yourself' (little money), 'Invest' (bank or "
             "funding programme, with costs) and 'Protect' (insurance, emergency plan).",
-            "Step 5 of 5, bank: talking points for the bank, a short report to download and the numbers "
+            "Step 6 of 6, bank: talking points for the bank, a short report to download and the numbers "
             "and method.",
         ],
         "kontext_seite": "What the user sees right now: {seite}",
@@ -495,12 +524,13 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "details": "Numbers and method",
         "spalten": {"gefahr": "Hazard", "aenderung": "Change",
                     "trend": "Trend per decade", "gefaehrdung": "Exposure (0–3)",
-                    "anfaelligkeit": "Vulnerability (0–2)", "punkte": "Points",
+                    "anfaelligkeit": "Vulnerability (0–3)", "punkte": "Points",
                     "risiko": "Risk"},
         "methode": "DWD annual grids: 1 km grid interpolated from all DWD stations with height correction "
                    "(cell {zelle}), {von}–{bis}. Averages from {n_a} and {n_b} years.",
         "risiko_regel": "**Risk points = exposure at the location (0–3) + vulnerability of the "
-                        "business (0–2).** 0–1 low, 2–3 medium, 4–5 high.  \n"
+                        "business (0–2, ±1 from the interview).** 0–1 low, 2–3 medium, "
+                        "4 or more high.  \n"
                         "Exposure: level 0–2 from days per year in {spaeter} "
                         "(heat over 8 / 15, heavy rain over 2 / 4, frost over 60 / 90), "
                         "+1 for a rising and −1 for a falling trend. A trend only counts if it "
@@ -715,6 +745,8 @@ def assistent_zeigen(wetter="", massnahmen_liste="", bank=""):
     firma_jetzt = st.session_state.get("firma")
     offen = T["noch_offen"]
     teile = [T["kontext_seite"].format(seite=T["seiten"][schritt])]
+    if schritt == 4:
+        teile.append(T["kontext_interview"])
     name = ort = ""
     if firma_jetzt:
         name = firma_jetzt.get("firmenname", "").strip() or firma_jetzt.get("name", "")
@@ -730,7 +762,8 @@ def assistent_zeigen(wetter="", massnahmen_liste="", bank=""):
         teile.append(T["kontext_massnahmen"].format(liste=massnahmen_liste))
     with dock:
         sp.assistent(agent, {
-            "opening_line": (T["begruessung"].format(firma=name) if wetter and name
+            "opening_line": (T["begruessung_interview"] if schritt == 4
+                             else T["begruessung"].format(firma=name) if wetter and name
                              else T["begruessung_start"]),
             "language": "German" if sprache == "Deutsch" else "English",
             "company_name": name or offen,
@@ -797,7 +830,6 @@ if schritt == 0:
     st.write("")
     _, mitte, _ = st.columns([1, 1, 1])
     mitte.button(T["los"], type="primary", width="stretch", on_click=gehe, args=(1,))
-    assistent_zeigen()
     st.stop()
 
 design.schritte(schritt, T["schritte"])
@@ -823,7 +855,6 @@ if schritt == 1:
                 st.button(f"{zeichen}  **{v['name']}**{zusatz}", key=f"v{i}_{v['osm']}",
                           width="stretch", on_click=waehle, args=(v,))
     navigation(0, 2 if "firma" in st.session_state else None, T["weiter_betrieb"])
-    assistent_zeigen()
     st.stop()
 
 f = st.session_state["firma"]
@@ -912,7 +943,6 @@ if schritt == 2:
     if not f["bereiche"]:
         st.info(T["bereiche_fehlen"])
     navigation(1, 3, T["weiter_ergebnis"], gesperrt=not f["bereiche"])
-    assistent_zeigen()
     st.stop()
 
 ort_name = f["firmenname"].strip() or f["name"]
@@ -939,7 +969,6 @@ except Exception as fehler:
 if not f["bereiche"]:
     st.info(T["bereiche_fehlen"])
     navigation(2)
-    assistent_zeigen()
     st.stop()
 
 kennzahlen = klimadaten.zusammenfassung(jahre, frueher, spaeter)["kennzahlen"]
@@ -973,7 +1002,9 @@ def werte(g):
 
 
 # Risiko je Gefahr, hoechstes zuerst; danach richten sich Fazit und Massnahmen
-bewertungen = risiko.bewerte(kennzahlen, f["bereiche"])
+# Interview-Antworten (Abschnitt 2b) veraendern die Anfaelligkeit um hoechstens +-1 je Gefahr
+iv_schluessel = str(f.get("osm") or f["name"])
+bewertungen = risiko.bewerte(kennzahlen, f["bereiche"], iv.anpassung_fuer(iv_schluessel))
 nach_gefahr = {b["gefahr"]: b for b in bewertungen}
 
 # ======================= Schritt 3: Ergebnis =======================
@@ -1021,9 +1052,25 @@ if schritt == 3:
     st.caption(T["verlauf_hilfe"].format(frueher=label_a, spaeter=label_b) + " " + (
         T["trend"].format(von=frueher[0], bis=spaeter[1], wert=zahl(t["pro_jahrzehnt"], True),
                           sig=T["trend_sig"][t["signifikant"]]) if t else T["trend_fehlt"]))
-    navigation(2, 4, T["weiter_massnahmen"])
+    navigation(2, 4, T["weiter_interview"])
 
-# ======================= Massnahmen berechnen (Schritt 4 und Bericht) ===============
+# ======================= Schritt 4: Interview =======================
+if schritt == 4:
+    # 2b) KI-Klimaberater: Interview zur Anfaelligkeit des Betriebs
+    iv_gefaehrdung = {b["gefahr"]: b["gefaehrdung"] for b in bewertungen}
+    iv.abschnitt(
+        iv_schluessel,
+        {"name": f["firmenname"] or f["name"], "beschreibung": f["beschreibung"],
+         "bereiche": f["bereiche"]},
+        gefaehrdung=iv_gefaehrdung,
+        wetter=iv.wetter_text(kennzahlen, iv_gefaehrdung, label_a, label_b),
+        gruende={g: T["warum"].format(name=T["namen"][spalte], a=zahlen(*werte(g))[0],
+                                      b=zahlen(*werte(g))[1])
+                 for g, (spalte, _, _) in GEFAHREN.items()},
+        sprache_index=SPRACH_INDEX, ki_sprache=KI_SPRACHE)
+    navigation(3, 5, T["weiter_massnahmen"])
+
+# ======================= Massnahmen berechnen (Schritt 5 und Bericht) ===============
 # 3) Massnahmen in drei Stufen
 rangfolge = [b["gefahr"] for b in bewertungen]
 stufen = hp.plan(f["bereiche"], rangfolge, VORRANG)
@@ -1055,7 +1102,7 @@ def zeige(x, eigener_text=None):
         st.caption("  \n".join(zeilen))
 
 
-if schritt == 4:
+if schritt == 5:
     st.header("✅ " + T["tun"])
     if ki_moeglich and auftrag not in fertig and st.button(T["ki_knopf"], type="primary"):
         try:
@@ -1082,7 +1129,13 @@ if schritt == 4:
                 st.caption("ℹ️ " + T["vorher"])
     if "Landwirtschaft und Außenarbeit" in f["bereiche"]:
         st.caption("❄️ " + T["spaetfrost"])
-    navigation(3, 5, T["weiter_bank"])
+
+    # 3b) Was waere, wenn? Massnahmen durchrechnen (simulator.py)
+    f["szenario"] = simulator.zeige(
+        f, {g: kennzahlen[GEFAHREN[g][0]]["aktuell"] for g in GEFAHREN}, label_b, stufen,
+        sprache, SPRACH_INDEX, {g: GEFAHREN[g][1] for g in GEFAHREN})
+    navigation(4, 6, T["weiter_bank"])
+szenario = f.get("szenario", [])
 
 # Fuer die Bank zaehlen nur Investitionen und Absicherung
 fuer_bank = {k: oben + weitere for k, (oben, weitere) in stufen.items() if k != "selbst"}
@@ -1105,12 +1158,13 @@ wetter_fakten = " ".join(
 massnahmen_text = "; ".join(
     f"{T['stufe_titel'][k]}: " + ", ".join(hp.text(x, "de", SPRACH_INDEX) for x in oben)
     for k, (oben, _) in stufen.items())
-assistent_zeigen(wetter_fakten, massnahmen_text, " ".join(
-    T["bank_invest"].format(liste="; ".join(hp.text(x, "de", SPRACH_INDEX) for x in stufen["bank"][0]))
-    for _ in [0]))
+if schritt in (4, 6):        # Interview und Erklaerung des Berichts
+    assistent_zeigen(wetter_fakten, massnahmen_text, " ".join(
+      T["bank_invest"].format(liste="; ".join(hp.text(x, "de", SPRACH_INDEX) for x in stufen["bank"][0]))
+      for _ in [0]))
 
 # ======================= Schritt 5: Bank und Bericht =======================
-if schritt != 5:
+if schritt != 6:
     st.stop()
 
 # 4) Erklaeren lassen: Sprachassistent und Leitfaden fuer die Bank
@@ -1127,7 +1181,7 @@ bankpunkte = [T["bank_pruefung"].format(von=st_info["von"], bis=st_info["bis"]),
                   hp.text(x, "de", SPRACH_INDEX) for x in stufen["bank"][0])),
               T["bank_schutz"].format(liste="; ".join(
                   hp.text(x, "de", SPRACH_INDEX) for x in stufen["absichern"][0])),
-              T["vorher"], T["bank_grenze"]]
+              *szenario, T["vorher"], T["bank_grenze"]]
 bankliste = "\n".join(f"- {punkt}" for punkt in bankpunkte)
 
 st.header("🏦 " + T["bank"])
@@ -1161,6 +1215,7 @@ bericht = T["bericht"].format(
     liste="\n\n".join(
         f"### {T['stufe_titel'][k]}\n\n" + "\n".join(f"- {bank_zeile(x)}" for x in liste_)
         for k, liste_ in fuer_bank.items() if liste_) + f"\n\n_{T['vorher']}_")
+bericht += iv.bericht(iv_schluessel, SPRACH_INDEX)
 bericht += f"\n## {T['bank']}\n\n{bankliste}\n\n{T['checkliste']}"
 dateiname = re.sub(r"\W+", "_", firmenname.lower()).strip("_")
 download_platz.download_button(T["download"], bericht, type="primary",
@@ -1173,4 +1228,4 @@ with st.expander(T["details"]):
         zelle=f"{st_info['zeile']}/{st_info['spalte']}", von=st_info["von"], bis=st_info["bis"],
         n_a=n_a, n_b=n_b))
 
-navigation(4, 1, T["neuer_check"], weiter_aktion=andere_firma)
+navigation(5, 1, T["neuer_check"], weiter_aktion=andere_firma)

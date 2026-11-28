@@ -3,15 +3,19 @@ Firma finden und verstehen.
 
 - Suche mit Vorschlaegen und genauen Koordinaten: OpenStreetMap (Photon, Nominatim)
 - Text von der Website der Firma
-- Zusammenfassung und Massnahmen: lokales KI-Modell (Ollama), falls vorhanden.
+- Zusammenfassung, Massnahmen und Interview: Groq (GROQ_API_KEY) oder Google Gemini
+  (GEMINI_API_KEY), Schluessel in der Umgebung oder in .streamlit/secrets.toml; sonst lokales
+  KI-Modell (Ollama), falls vorhanden.
   Ohne KI funktioniert die App mit einfachen Stichwort-Regeln.
 """
 
 import html
 import ipaddress
 import json
+import os
 import re
 import socket
+import time
 from urllib.parse import urljoin, urlparse
 
 import requests
@@ -21,7 +25,7 @@ KOPF = {"User-Agent": "klimacheck-hackathon-app"}
 PHOTON = "https://photon.komoot.io/api/"
 NOMINATIM = "https://nominatim.openstreetmap.org/lookup"
 OLLAMA = "http://127.0.0.1:11434"
-MODELLE = ("qwen3:14b", "qwen2.5:14b", "gemma3:12b")   # Reihenfolge = Vorliebe
+MODELLE = ("qwen3:14b", "qwen2.5:14b", "gemma3:12b", "qwen3:8b", "qwen2.5:7b")  # Vorliebe
 
 # Wetterempfindliche Arbeitsbereiche mit Beschreibung fuer die KI
 BEREICHE = {
@@ -145,11 +149,52 @@ def website_lesen(url):
 
 
 # ----------------------------------------------------------------------
-# Lokale KI (Ollama)
+# KI: Groq oder Google Gemini (mit Schluessel), sonst lokales Modell (Ollama)
+#
+#   GROQ_API_KEY    -> Groq (schnell), bei Ueberlast/Kontingent weiter mit Gemini
+#   GEMINI_API_KEY  -> Google Gemini
+#   sonst           -> Ollama auf diesem Rechner, falls vorhanden
+# Modelle aenderbar mit GROQ_MODEL / GEMINI_MODEL (Umgebung oder .streamlit/secrets.toml).
 # ----------------------------------------------------------------------
+GROQ = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_STANDARD = "openai/gpt-oss-120b"
+GROQ_AUSWEICH = ("openai/gpt-oss-20b", "qwen/qwen3.8-27b")
+GEMINI = "https://generativelanguage.googleapis.com/v1beta/models"
+GEMINI_STANDARD = "gemini-3.5-flash"
+GEMINI_AUSWEICH = ("gemini-3.5-flash-lite", "gemini-flash-lite-latest")
+VORUEBERGEHEND = (404, 429, 500, 502, 503)   # 404: Modell fuer diesen Schluessel nicht da
+
+
+def einstellung(name):
+    """Aus der Umgebung oder aus .streamlit/secrets.toml, sonst leer."""
+    if os.environ.get(name):
+        return os.environ[name]
+    try:
+        return str(st.secrets.get(name, ""))
+    except Exception:                       # keine secrets.toml vorhanden
+        return ""
+
+
+def ist_gemini(modell):
+    return bool(modell) and modell.startswith("gemini")
+
+
+def ist_groq(modell):
+    return bool(modell) and modell.startswith("groq:")
+
+
+def anbieter(modell):
+    """Name des Cloud-Anbieters oder None (lokales Modell)."""
+    return "Groq" if ist_groq(modell) else "Google Gemini" if ist_gemini(modell) else None
+
+
 @st.cache_data(ttl=20, show_spinner=False)
 def ki_modell():
     """Name des verfuegbaren Modells oder None."""
+    if einstellung("GROQ_API_KEY"):
+        return "groq:" + (einstellung("GROQ_MODEL") or GROQ_STANDARD)
+    if einstellung("GEMINI_API_KEY"):
+        return einstellung("GEMINI_MODEL") or GEMINI_STANDARD
     try:
         da = [m["name"] for m in requests.get(f"{OLLAMA}/api/tags", timeout=2).json()["models"]]
     except Exception:
@@ -157,7 +202,89 @@ def ki_modell():
     return next((m for m in MODELLE if m in da), None)
 
 
+class KiFehler(RuntimeError):
+    def __init__(self, status, text):
+        super().__init__(text)
+        self.status = status
+
+
+GeminiFehler = KiFehler       # alter Name
+
+
+def _fehler(anbieter_name, antwort):
+    try:
+        meldung = antwort.json().get("error", {}).get("message", "")[:200]
+    except ValueError:
+        meldung = ""
+    # Fehlertext ohne Schluessel weitergeben
+    return KiFehler(antwort.status_code, f"{anbieter_name} {antwort.status_code}: {meldung}")
+
+
+def _gemini_einmal(modell, auftrag, schema):
+    konfig = {"temperature": 0.2, "responseMimeType": "application/json",
+              "responseJsonSchema": schema}
+    if "2.5" in modell:                          # Denkpause abschalten: schneller
+        konfig["thinkingConfig"] = {"thinkingBudget": 0 if "flash" in modell else 128}
+    elif modell.startswith("gemini-3") and "lite" not in modell:
+        konfig["thinkingConfig"] = {"thinkingLevel": "minimal"}
+    body = {"contents": [{"role": "user", "parts": [{"text": auftrag}]}],
+            "generationConfig": konfig}
+    antwort = requests.post(f"{GEMINI}/{modell}:generateContent", json=body, timeout=60,
+                            headers={"x-goog-api-key": einstellung("GEMINI_API_KEY")})
+    if antwort.status_code >= 400:
+        raise _fehler("Gemini", antwort)
+    teile = antwort.json()["candidates"][0]["content"]["parts"]
+    return json.loads("".join(t.get("text", "") for t in teile if not t.get("thought")))
+
+
+def _groq_einmal(modell, auftrag, schema):
+    def senden(format_, text):
+        body = {"model": modell, "temperature": 0.2, "response_format": format_,
+                "messages": [{"role": "user", "content": text}]}
+        if modell.startswith("openai/gpt-oss"):
+            body["reasoning_effort"] = "low"
+        return requests.post(GROQ, json=body, timeout=60, headers={
+            "Authorization": f"Bearer {einstellung('GROQ_API_KEY')}"})
+
+    antwort = senden({"type": "json_schema",
+                      "json_schema": {"name": "antwort", "schema": schema}}, auftrag)
+    if antwort.status_code == 400:
+        # Modell kennt kein JSON-Schema: JSON-Modus, Schema im Auftrag
+        antwort = senden({"type": "json_object"}, auftrag + "\n\nAntworte nur mit JSON nach "
+                         f"diesem Schema:\n{json.dumps(schema, ensure_ascii=False)}")
+    if antwort.status_code >= 400:
+        raise _fehler("Groq", antwort)
+    return json.loads(antwort.json()["choices"][0]["message"]["content"])
+
+
+def _mit_ausweichen(einmal, modell, ausweich, auftrag, schema):
+    """Bei Ueberlast oder Kontingent: kurz warten, dann Ausweichmodelle."""
+    versuche = [(modell, 0), (modell, 2)] + [(m, 0) for m in ausweich if m != modell]
+    fehler = None
+    for name, warten in versuche:
+        time.sleep(warten)
+        try:
+            return einmal(name, auftrag, schema)
+        except KiFehler as f:
+            if f.status not in VORUEBERGEHEND:
+                raise
+            fehler = f
+        except requests.RequestException as f:
+            fehler = f
+    raise fehler
+
+
 def _frage_ki(modell, auftrag, schema):
+    if ist_groq(modell):
+        try:
+            return _mit_ausweichen(_groq_einmal, modell.removeprefix("groq:"), GROQ_AUSWEICH,
+                                   auftrag, schema)
+        except (KiFehler, requests.RequestException):
+            if not einstellung("GEMINI_API_KEY"):
+                raise
+            modell = einstellung("GEMINI_MODEL") or GEMINI_STANDARD     # weiter mit Gemini
+    if ist_gemini(modell):
+        return _mit_ausweichen(_gemini_einmal, modell, GEMINI_AUSWEICH, auftrag, schema)
     body = {"model": modell, "stream": False, "format": schema, "keep_alive": "30m",
             "messages": [{"role": "user", "content": auftrag}],
             "options": {"temperature": 0.2, "num_ctx": 8192}}

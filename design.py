@@ -29,6 +29,7 @@ STIL = """<style>
 @keyframes seite3 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
 @keyframes seite4 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
 @keyframes seite5 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
+@keyframes seite6 { from { opacity: 0; top: 18px; } to { opacity: 1; top: 0; } }
 
 /* Waehrend die Seite neu rechnet: sanft abblenden statt hart grau */
 [data-testid="stElementContainer"], [data-testid="stVerticalBlock"] { transition: opacity .35s ease; }
