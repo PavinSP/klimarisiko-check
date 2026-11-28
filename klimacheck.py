@@ -2,136 +2,27 @@
 Klimarisiko-Check fuer den Standort  -  Hackathon "KI fuer nachhaltige Entwicklung"
 Daten: Deutscher Wetterdienst (DWD), Open Data, Tageswerte KL
 
-Start:  pip install -U streamlit pandas requests tabulate
+Start:  pip install -r requirements.txt
         streamlit run klimacheck.py
 """
 
-import io
 import re
-import zipfile
-from math import radians, sin, cos, asin, sqrt
 
 import altair as alt
 import pandas as pd
-import requests
 import streamlit as st
 
 import firma as fm
 import handlungsplan as hp
+import klimadaten
+import risiko
 import stimme as sp
 
-BASE = ("https://opendata.dwd.de/climate_environment/CDC/"
-        "observations_germany/climate/daily/kl")
-STATION_LIST = f"{BASE}/historical/KL_Tageswerte_Beschreibung_Stationen.txt"
 
-# ----------------------------------------------------------------------
-# Daten laden
-# ----------------------------------------------------------------------
-def haversine(lat1, lon1, lat2, lon2):
-    """Entfernung in km zwischen zwei Koordinaten."""
-    lat1, lon1, lat2, lon2 = map(radians, [lat1, lon1, lat2, lon2])
-    a = sin((lat2 - lat1) / 2) ** 2 + cos(lat1) * cos(lat2) * sin((lon2 - lon1) / 2) ** 2
-    return 6371 * 2 * asin(sqrt(a))
-
-
-@st.cache_data(ttl=3600, show_spinner=False)
-def lade_stationen():
-    """Stationsliste des DWD einlesen."""
-    txt = requests.get(STATION_LIST, timeout=60).content.decode("latin-1")
-    muster = re.compile(
-        r"^(\d{5})\s+(\d{8})\s+(\d{8})\s+(-?\d+)\s+"
-        r"(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(.+?)\s{2,}(.+?)\s*$"
-    )
-    zeilen = []
-    for zeile in txt.splitlines()[2:]:
-        t = muster.match(zeile)
-        if t:
-            zeilen.append({
-                "id": t.group(1),
-                "von": int(t.group(2)[:4]),
-                "bis": int(t.group(3)[:4]),
-                "hoehe": int(t.group(4)),
-                "lat": float(t.group(5)),
-                "lon": float(t.group(6)),
-                "name": t.group(7).strip(),
-                "land": t.group(8).strip(),
-            })
-    return pd.DataFrame(zeilen)
-
-
-def naechste_station(stationen, lat, lon, start_jahr=1970, aktuell_ab=2024):
-    """Naechstgelegene Station mit langer und aktueller Messreihe."""
-    passend = stationen[(stationen["von"] <= start_jahr) & (stationen["bis"] >= aktuell_ab)].copy()
-    if passend.empty:                      # Notfall: nur aktuelle Reihe verlangen
-        passend = stationen[stationen["bis"] >= aktuell_ab].copy()
-    passend["km"] = passend.apply(lambda r: haversine(lat, lon, r["lat"], r["lon"]), axis=1)
-    return passend.sort_values("km").iloc[0]
-
-
-def _lies_zip(url):
-    """Produktdatei aus einem DWD-Zip als DataFrame."""
-    roh = requests.get(url, timeout=120).content
-    with zipfile.ZipFile(io.BytesIO(roh)) as z:
-        name = [n for n in z.namelist() if n.startswith("produkt_")][0]
-        with z.open(name) as f:
-            return pd.read_csv(f, sep=";", skipinitialspace=True, na_values=[-999, "-999"])
-
-
-@st.cache_data(ttl=3600, show_spinner=False)
-def lade_messwerte(station_id):
-    """Historische und aktuelle Tageswerte einer Station zusammenfuehren."""
-    teile = []
-
-    # historische Datei: Dateiname enthaelt den Zeitraum, daher Verzeichnis lesen
-    index = requests.get(f"{BASE}/historical/", timeout=60).text
-    treffer = re.search(rf"tageswerte_KL_{station_id}_\d+_\d+_hist\.zip", index)
-    if treffer:
-        teile.append(_lies_zip(f"{BASE}/historical/{treffer.group(0)}"))
-
-    try:
-        teile.append(_lies_zip(f"{BASE}/recent/tageswerte_KL_{station_id}_akt.zip"))
-    except Exception:
-        pass
-
-    if not teile:
-        raise RuntimeError("Keine Daten fuer diese Station gefunden.")
-
-    df = pd.concat(teile, ignore_index=True)
-    df["datum"] = pd.to_datetime(df["MESS_DATUM"].astype(str), format="%Y%m%d")
-    df = df.drop_duplicates(subset="datum", keep="last").sort_values("datum")
-    df["jahr"] = df["datum"].dt.year
-    return df[["datum", "jahr", "TXK", "TNK", "RSK"]]
-
-
-# ----------------------------------------------------------------------
-# Auswertung
-# ----------------------------------------------------------------------
-def kennzahlen(df, hitze=30.0, regen=20.0, min_tage=330):
-    """Hitze-, Frost- und Starkregentage pro Jahr. Unvollstaendige Jahre fliegen raus."""
-    g = df.groupby("jahr")
-    out = pd.DataFrame({
-        "Hitzetage":       g["TXK"].apply(lambda s: (s >= hitze).sum()),
-        "Frosttage":       g["TNK"].apply(lambda s: (s < 0).sum()),
-        "Starkregentage":  g["RSK"].apply(lambda s: (s >= regen).sum()),
-        "tage_temp":       g["TXK"].count(),
-        "tage_regen":      g["RSK"].count(),
-    })
-    out["vollstaendig"] = ((out["tage_temp"] >= min_tage) & (out["tage_regen"] >= min_tage)
-                           & (out.index < pd.Timestamp.today().year))  # laufendes Jahr fehlt noch
-    return out
-
-
-def vergleich(kz, frueher, spaeter):
-    """Mittelwerte zweier Zeitraeume vergleichen."""
-    gut = kz[kz["vollstaendig"]]
-    a = gut.loc[(gut.index >= frueher[0]) & (gut.index <= frueher[1])]
-    b = gut.loc[(gut.index >= spaeter[0]) & (gut.index <= spaeter[1])]
-    spalten = ["Hitzetage", "Frosttage", "Starkregentage"]
-    return pd.DataFrame({
-        f"{frueher[0]}-{frueher[1]}": a[spalten].mean().round(1),
-        f"{spaeter[0]}-{spaeter[1]}": b[spalten].mean().round(1),
-        "Veränderung":                (b[spalten].mean() - a[spalten].mean()).round(1),
-    }), len(a), len(b)
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def lade_standort(lat, lon):
+    """Naechste geeignete DWD-Station und ihre Tageswerte (siehe klimadaten.py)."""
+    return klimadaten.lade_standort(lat, lon)
 
 
 # ----------------------------------------------------------------------
@@ -220,36 +111,19 @@ VORRANG = {
 }
 
 
-GEFAHREN = {  # Schluessel: (Spalte, Symbol, Farbe)
-    "hitze": ("Hitzetage", "☀️", "#e0621f"),
-    "regen": ("Starkregentage", "🌧️", "#2f7fe0"),
-    "frost": ("Frosttage", "❄️", "#7c64dc"),
+assert set(MASSNAHMEN) == set(risiko.ANFAELLIGKEIT), "Bereiche in risiko.py abgleichen"
+
+GEFAHREN = {  # Schluessel: (Kennzahl in klimadaten, Symbol, Farbe)
+    "hitze": ("hitzetage", "☀️", "#e0621f"),
+    "regen": ("starkregentage", "🌧️", "#2f7fe0"),
+    "frost": ("frosttage", "❄️", "#7c64dc"),
 }
 GRAU = "#9a9a9a"
 
-
-def stufe(frueher, spaeter):
-    """Einfache Regel, kein Signifikanztest.
-    Unter 1 Tag oder unter 10 % Unterschied gilt als 'kaum veraendert'."""
-    diff = spaeter - frueher
-    if abs(diff) < 1 or (frueher and abs(diff) / frueher < 0.10):
-        return "gleich"
-    if diff < 0:
-        return "weniger"
-    return "viel_mehr" if not frueher or diff / frueher >= 0.5 else "mehr"
-
-
-def empfehlungen(bereiche, tabelle):
-    """Eine Massnahme je Gefahr. Zuerst, was zugenommen hat (relativ),
-    danach der Rest nach heutiger Haeufigkeit."""
-    def rang(g):
-        a, b = tabelle.loc[GEFAHREN[g][0]].iloc[:2]
-        if stufe(a, b) in ("mehr", "viel_mehr"):
-            return (1, (b - a) / a if a else float("inf"))
-        return (0, b)
-    reihenfolge = sorted(GEFAHREN, key=rang, reverse=True)
-    return [(g, MASSNAHMEN[next(x for x in VORRANG[g] if x in bereiche)][g][0])
-            for g in reihenfolge]
+# Risiko -> Farbe des Labels; Trendrichtung -> Pfeil
+RISIKO_FARBE = {"hoch": "red", "mittel": "orange", "niedrig": "green"}
+PFEIL = {1: ":material/arrow_upward:", 0: ":material/arrow_forward:",
+         -1: ":material/arrow_downward:"}
 
 
 # ----------------------------------------------------------------------
@@ -305,7 +179,7 @@ TEXTE = {
         "bank": "Das sagen Sie der Bank",
         "bank_pruefung": "Wir haben die gemessenen Wetterdaten für unseren Standort geprüft: "
                          "DWD-Station {station}, {km:.0f} km entfernt.",
-        "bank_zahl": "{name} pro Jahr: {a} ({frueher}), {b} ({spaeter}).",
+        "bank_zahl": "{name} pro Jahr: {a} ({frueher}), {b} ({spaeter}). Risiko für uns: {risiko}.",
         "bank_massnahmen": "Diese Maßnahmen wurden uns vorgeschlagen: {liste}.",
         "bank_grenze": "Das sind Messwerte der Vergangenheit, keine Prognose und kein Gutachten.",
         "begruessung": "Hallo! Ich habe den Klimarisiko-Check für {firma} vor mir. Soll ich "
@@ -318,23 +192,25 @@ TEXTE = {
         "einstellungen": "Einstellungen",
         "hitze_ab": "Hitzetag ab (°C)",
         "regen_ab": "Starkregentag ab (mm)",
+        "schwellen_hinweis": "Die Risikostufen sind für 30 °C und 20 mm ausgelegt.",
         "frueher": "Zeitraum früher",
         "spaeter": "Zeitraum zuletzt",
         "laden": "Wetterdaten werden geladen ...",
         "fehler": "Daten konnten nicht geladen werden: {fehler}",
         "keine_jahre": "Für einen der Zeiträume liegen keine vollständigen Jahre vor. "
                        "Bitte die Zeiträume anpassen.",
-        "fazit_mehr": "{symbol} **{name}** haben am stärksten zugenommen: "
-                      "von {a} auf {b} pro Jahr.",
-        "fazit_ruhig": "Keiner der drei Werte hat deutlich zugenommen.",
+        "fazit_risiko": "{symbol} **{name}** sind für Ihren Betrieb das größte Risiko "
+                        "(Stufe: {risiko}): von {a} auf {b} pro Jahr.",
+        "fazit_niedrig": "Alle drei Risiken sind für Ihren Betrieb gering.",
         "quelle": "Gemessenes Wetter der Station {station}, {km:.0f} km entfernt "
                   "(Deutscher Wetterdienst). Keine Prognose.",
-        "namen": {"Hitzetage": "Hitzetage", "Frosttage": "Frosttage",
-                  "Starkregentage": "Starkregentage", "Veränderung": "Veränderung"},
+        "namen": {"hitzetage": "Hitzetage", "frosttage": "Frosttage",
+                  "starkregentage": "Starkregentage"},
         "regel": {"hitze": "Tage ab {hitze} °C", "regen": "Tage ab {regen} mm Regen",
                   "frost": "Tage unter 0 °C"},
-        "stufen": {"viel_mehr": "Viel mehr", "mehr": "Mehr", "gleich": "Kaum verändert",
-                   "weniger": "Weniger"},
+        "risiko": {"hoch": "Hohes Risiko", "mittel": "Mittleres Risiko",
+                   "niedrig": "Geringes Risiko"},
+        "stufe": {"hoch": "hoch", "mittel": "mittel", "niedrig": "gering"},
         "pro_jahr": "Durchschnitt: Tage pro Jahr",
         "tun": "Das können Sie tun",
         "wichtig": "Priorität {nr}",
@@ -364,13 +240,27 @@ TEXTE = {
         "verlauf": "Jahr für Jahr",
         "verlauf_hilfe": "Ein Balken = ein Jahr. Grau: {frueher}. Farbig: {spaeter}. "
                          "Linien: Durchschnitt.",
+        "trend": "Trend {von}–{bis}: {wert} Tage pro Jahrzehnt ({sig}).",
+        "trend_sig": {True: "statistisch gesichert", False: "nicht statistisch gesichert"},
+        "trend_fehlt": "Zu wenige Jahre für eine Trendaussage.",
         "jahr": "Jahr",
         "tage": "Tage",
         "download": "📄 Kurzbericht für das Bankgespräch",
         "details": "Zahlen und Methode",
+        "spalten": {"gefahr": "Gefahr", "aenderung": "Veränderung",
+                    "trend": "Trend pro Jahrzehnt", "gefaehrdung": "Gefährdung (0–3)",
+                    "anfaelligkeit": "Anfälligkeit (0–2)", "punkte": "Punkte",
+                    "risiko": "Risiko"},
         "methode": "Station {station} (ID {id}), Messreihe {von}–{bis}. Mittelwerte aus "
-                   "{n_a} bzw. {n_b} vollständigen Jahren. „Kaum verändert“: Unterschied unter "
-                   "1 Tag oder unter 10 % (einfache Regel, kein statistischer Test).",
+                   "mindestens {n_a} bzw. {n_b} vollständigen Jahren.",
+        "risiko_regel": "**Risiko-Punkte = Gefährdung am Standort (0–3) + Anfälligkeit des "
+                        "Betriebs (0–2).** 0–1 gering, 2–3 mittel, 4–5 hoch.  \n"
+                        "Gefährdung: Stufe 0–2 nach Tagen pro Jahr im Zeitraum {spaeter} "
+                        "(Hitze über 8 / 15, Starkregen über 2 / 4, Frost über 60 / 90), "
+                        "+1 bei steigendem, −1 bei fallendem Trend. Ein Trend zählt nur, wenn "
+                        "er statistisch gesichert ist (Mann-Kendall-Test, p < 0,05; * in der "
+                        "Tabelle). Anfälligkeit: Einschätzung des Teams je Bereich; bei mehreren "
+                        "Bereichen zählt der am stärksten betroffene.",
         "datei": "klimarisiko",
         "betriebe": {},
         "bericht": """# Klimarisiko-Check: {firma}
@@ -381,12 +271,15 @@ TEXTE = {
 **Wetterstation:** {station} (ID {id}), {km:.0f} km entfernt
 **Datenquelle:** Deutscher Wetterdienst, Tageswerte, Open Data
 
-## Veränderung im Vergleich (Tage pro Jahr)
+## Risikoeinschätzung (Tage pro Jahr)
 
 {tabelle}
 
 Schwellenwerte: Hitzetag ab {hitze} °C (Tagesmaximum),
 Starkregentag ab {regen} mm (Tagessumme), Frosttag unter 0 °C (Tagesminimum).
+
+Risiko-Punkte = Gefährdung am Standort (0–3) + Anfälligkeit des Betriebs (0–2);
+0–1 gering, 2–3 mittel, 4–5 hoch. Trend nach Mann-Kendall-Test (* = p < 0,05).
 
 ## Maßnahmen für das Bankgespräch
 
@@ -446,7 +339,7 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "bank": "What to tell your bank",
         "bank_pruefung": "We checked the measured weather data for our location: DWD station "
                          "{station}, {km:.0f} km away.",
-        "bank_zahl": "{name} a year: {a} ({frueher}), {b} ({spaeter}).",
+        "bank_zahl": "{name} a year: {a} ({frueher}), {b} ({spaeter}). Risk for us: {risiko}.",
         "bank_massnahmen": "These actions were suggested to us: {liste}.",
         "bank_grenze": "These are past measurements, not a forecast or an expert report.",
         "begruessung": "Hello! I have the climate risk check for {firma} in front of me. Shall I "
@@ -459,21 +352,23 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "einstellungen": "Settings",
         "hitze_ab": "Hot day from (°C)",
         "regen_ab": "Heavy rain day from (mm)",
+        "schwellen_hinweis": "The risk levels are designed for 30 °C and 20 mm.",
         "frueher": "Earlier period",
         "spaeter": "Recent period",
         "laden": "Loading weather data ...",
         "fehler": "Could not load the data: {fehler}",
         "keine_jahre": "One of the periods has no complete years. Please adjust the periods.",
-        "fazit_mehr": "{symbol} **{name}** went up the most: from {a} to {b} a year.",
-        "fazit_ruhig": "None of the three measures went up clearly.",
+        "fazit_risiko": "{symbol} **{name}** are the biggest risk for your business "
+                        "(level: {risiko}): from {a} to {b} a year.",
+        "fazit_niedrig": "All three risks are low for your business.",
         "quelle": "Measured weather at station {station}, {km:.0f} km away "
                   "(German Weather Service). Not a forecast.",
-        "namen": {"Hitzetage": "Hot days", "Frosttage": "Frost days",
-                  "Starkregentage": "Heavy rain days", "Veränderung": "Change"},
+        "namen": {"hitzetage": "Hot days", "frosttage": "Frost days",
+                  "starkregentage": "Heavy rain days"},
         "regel": {"hitze": "Days of {hitze} °C or more", "regen": "Days with {regen} mm of rain or more",
                   "frost": "Days below 0 °C"},
-        "stufen": {"viel_mehr": "Much more", "mehr": "More", "gleich": "Little change",
-                   "weniger": "Fewer"},
+        "risiko": {"hoch": "High risk", "mittel": "Medium risk", "niedrig": "Low risk"},
+        "stufe": {"hoch": "high", "mittel": "medium", "niedrig": "low"},
         "pro_jahr": "Average days per year",
         "tun": "What you can do",
         "wichtig": "Priority {nr}",
@@ -502,13 +397,27 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
 """,
         "verlauf": "Year by year",
         "verlauf_hilfe": "One bar = one year. Grey: {frueher}. Colour: {spaeter}. Lines: average.",
+        "trend": "Trend {von}–{bis}: {wert} days per decade ({sig}).",
+        "trend_sig": {True: "statistically significant", False: "not statistically significant"},
+        "trend_fehlt": "Too few years to state a trend.",
         "jahr": "Year",
         "tage": "Days",
         "download": "📄 Short report for your bank meeting",
         "details": "Numbers and method",
-        "methode": "Station {station} (ID {id}), records {von}–{bis}. Averages from {n_a} and "
-                   "{n_b} complete years. “Little change”: a difference under 1 day or under "
-                   "10% (a simple rule, not a statistical test).",
+        "spalten": {"gefahr": "Hazard", "aenderung": "Change",
+                    "trend": "Trend per decade", "gefaehrdung": "Exposure (0–3)",
+                    "anfaelligkeit": "Vulnerability (0–2)", "punkte": "Points",
+                    "risiko": "Risk"},
+        "methode": "Station {station} (ID {id}), records {von}–{bis}. Averages from at least "
+                   "{n_a} and {n_b} complete years.",
+        "risiko_regel": "**Risk points = exposure at the location (0–3) + vulnerability of the "
+                        "business (0–2).** 0–1 low, 2–3 medium, 4–5 high.  \n"
+                        "Exposure: level 0–2 from days per year in {spaeter} "
+                        "(heat over 8 / 15, heavy rain over 2 / 4, frost over 60 / 90), "
+                        "+1 for a rising and −1 for a falling trend. A trend only counts if it "
+                        "is statistically significant (Mann-Kendall test, p < 0.05; * in the "
+                        "table). Vulnerability: the team's assessment for each area; with "
+                        "several areas, the most exposed one counts.",
         "datei": "climate_risk",
         "betriebe": {"Werkhalle": "Workshop", "Lager im Freien": "Outdoor storage",
                      "Baustellen": "Construction sites", "Fuhrpark": "Vehicle fleet",
@@ -522,12 +431,15 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
 **Weather station:** {station} (ID {id}), {km:.0f} km away
 **Data source:** German Weather Service (DWD), daily values, Open Data
 
-## Change between the periods (days per year)
+## Risk assessment (days per year)
 
 {tabelle}
 
 Thresholds: hot day from {hitze} °C (daily maximum),
 heavy rain day from {regen} mm (daily total), frost day below 0 °C (daily minimum).
+
+Risk points = exposure at the location (0–3) + vulnerability of the business (0–2);
+0–1 low, 2–3 medium, 4–5 high. Trend from the Mann-Kendall test (* = p < 0.05).
 
 ## Actions for the bank meeting
 
@@ -564,9 +476,9 @@ def vergleich_diagramm(a, b, label_a, label_b, farbe, text_a, text_b):
     return (saeulen + werte).properties(height=190)
 
 
-def verlauf_diagramm(kz, spalte, frueher, spaeter, farbe, titel_jahr, titel_tage):
+def verlauf_diagramm(reihe, frueher, spaeter, farbe, titel_jahr, titel_tage):
     """Ein Balken je vollstaendigem Jahr, Durchschnittslinie je Zeitraum."""
-    df = kz[kz["vollstaendig"]].reset_index()[["jahr", spalte]].rename(columns={spalte: "wert"})
+    df = reihe.dropna().rename("wert").reset_index()
     df["links"], df["rechts"] = df["jahr"] - 0.4, df["jahr"] + 0.4
     df["farbe"], df["null"] = "#d9d9d9", 0
     df.loc[df["jahr"].between(*frueher), "farbe"] = GRAU
@@ -776,14 +688,14 @@ with st.sidebar:
     st.header(T["einstellungen"])
     hitze_grenze = st.slider(T["hitze_ab"], 25.0, 35.0, 30.0, 0.5, key="hitze")
     regen_grenze = st.slider(T["regen_ab"], 10.0, 40.0, 20.0, 1.0, key="regen")
+    st.caption(T["schwellen_hinweis"])
     frueher = st.slider(T["frueher"], 1950, 2000, (1961, 1990), key="frueher")
     spaeter = st.slider(T["spaeter"], 1990, 2025, (1996, 2025), key="spaeter")
 
 lat, lon = f["lat"], f["lon"]
 try:
     with st.spinner(T["laden"]):
-        st_info = naechste_station(lade_stationen(), lat, lon)
-        daten = lade_messwerte(st_info["id"])
+        st_info, daten = lade_standort(lat, lon)
 except Exception as fehler:
     st.error(T["fehler"].format(fehler=fehler))
     st.stop()
@@ -791,15 +703,17 @@ except Exception as fehler:
 with karte_platz.container():
     st.map(pd.DataFrame({"lat": [lat, st_info["lat"]], "lon": [lon, st_info["lon"]],
                          "farbe": ["#e0621f", "#2f7fe0"]}),
-           color="farbe", size=max(60, st_info["km"] * 25), height=260)
+           color="farbe", size=max(60, st_info["entfernung_km"] * 25), height=260)
     st.caption(T["punkte"])
 
 if not f["bereiche"]:
     st.info(T["bereiche_fehlen"])
     st.stop()
 
-kz = kennzahlen(daten, hitze_grenze, regen_grenze)
-tabelle, n_a, n_b = vergleich(kz, frueher, spaeter)
+jahre = klimadaten.jahreswerte(daten, hitze_grenze, regen_grenze)
+kennzahlen = klimadaten.zusammenfassung(jahre, frueher, spaeter)["kennzahlen"]
+n_a = min(kennzahlen[k]["jahre_referenz"] for k, _, _ in GEFAHREN.values())
+n_b = min(kennzahlen[k]["jahre_aktuell"] for k, _, _ in GEFAHREN.values())
 if n_a == 0 or n_b == 0:
     st.warning(T["keine_jahre"])
     st.stop()
@@ -817,43 +731,49 @@ def zahlen(a, b):
     return texte
 
 
+def zahl(w, vorzeichen=False):
+    text = f"{w:+.1f}" if vorzeichen else f"{w:.1f}"
+    return text.replace(".", ",") if sprache == "Deutsch" else text
+
+
 def werte(g):
-    return tabelle.loc[GEFAHREN[g][0]].iloc[:2]
+    k = kennzahlen[GEFAHREN[g][0]]
+    return k["referenz"], k["aktuell"]
 
 
-massnahmen = empfehlungen(f["bereiche"], tabelle)
+# Risiko je Gefahr, hoechstes zuerst; danach richten sich Fazit und Massnahmen
+bewertungen = risiko.bewerte(kennzahlen, f["bereiche"])
+nach_gefahr = {b["gefahr"]: b for b in bewertungen}
 
 # 1) Das Wichtigste in einem Satz
-top = massnahmen[0][0]
-a, b = werte(top)
-if stufe(a, b) in ("mehr", "viel_mehr"):
-    st.info("#### " + T["fazit_mehr"].format(
-        symbol=GEFAHREN[top][1], name=T["namen"][GEFAHREN[top][0]], a=zahlen(a, b)[0], b=zahlen(a, b)[1]))
+top = bewertungen[0]
+if top["bewertung"] != "niedrig":
+    a, b = werte(top["gefahr"])
+    st.info("#### " + T["fazit_risiko"].format(
+        symbol=GEFAHREN[top["gefahr"]][1], name=T["namen"][GEFAHREN[top["gefahr"]][0]],
+        risiko=T["stufe"][top["bewertung"]], a=zahlen(a, b)[0], b=zahlen(a, b)[1]))
 else:
-    st.info("#### " + T["fazit_ruhig"])
-st.caption(T["quelle"].format(station=st_info["name"], km=st_info["km"]))
+    st.info("#### " + T["fazit_niedrig"])
+st.caption(T["quelle"].format(station=st_info["name"], km=st_info["entfernung_km"]))
 if min(n_a, n_b) < 25:
     st.caption(T["wenig_jahre"].format(n_a=n_a, n_b=n_b))
 
-# 2) Drei Karten
-STIL = {"viel_mehr": ("red", ":material/keyboard_double_arrow_up:"),
-        "mehr": ("orange", ":material/arrow_upward:"),
-        "gleich": ("gray", ":material/arrow_forward:"),
-        "weniger": ("blue", ":material/arrow_downward:")}
+# 2) Drei Karten: Label = Risiko (Farbe) und Trendrichtung (Pfeil)
 st.caption(T["pro_jahr"])
 for karte, (g, (spalte, symbol, farbe)) in zip(st.columns(3), GEFAHREN.items()):
     a, b = werte(g)
-    s_ = stufe(a, b)
+    bw = nach_gefahr[g]
     with karte.container(border=True):
         st.subheader(f"{symbol} {T['namen'][spalte]}")
-        st.badge(T["stufen"][s_], color=STIL[s_][0], icon=STIL[s_][1])
+        st.badge(T["risiko"][bw["bewertung"]], color=RISIKO_FARBE[bw["bewertung"]],
+                 icon=PFEIL[bw["richtung"]])
         st.altair_chart(vergleich_diagramm(a, b, label_a, label_b, farbe, *zahlen(a, b)),
                         width="stretch")
         st.caption(T["regel"][g].format(hitze=f"{hitze_grenze:g}", regen=f"{regen_grenze:g}"))
 
 # 3) Massnahmen in drei Stufen
 st.header("✅ " + T["tun"])
-rangfolge = [g for g, _ in massnahmen]
+rangfolge = [b["gefahr"] for b in bewertungen]
 stufen = hp.plan(f["bereiche"], rangfolge, VORRANG)
 selbst = stufen["selbst"][0]
 texte = {id(x): hp.text(x, "de", SPRACH_INDEX) for x in selbst}
@@ -925,8 +845,9 @@ aktionen = [t.rstrip(". ") for t in texte.values()] + [
     hp.text(x, "de", SPRACH_INDEX) for x in stufen["bank"][0] + stufen["absichern"][0]]
 zahlensaetze = [T["bank_zahl"].format(
     name=T["namen"][spalte], a=zahlen(*werte(g))[0], b=zahlen(*werte(g))[1],
-    frueher=label_a, spaeter=label_b) for g, (spalte, _, _) in GEFAHREN.items()]
-bankpunkte = [T["bank_pruefung"].format(station=st_info["name"], km=st_info["km"]),
+    frueher=label_a, spaeter=label_b, risiko=T["stufe"][nach_gefahr[g]["bewertung"]])
+    for g, (spalte, _, _) in GEFAHREN.items()]
+bankpunkte = [T["bank_pruefung"].format(station=st_info["name"], km=st_info["entfernung_km"]),
               *zahlensaetze,
               T["bank_invest"].format(liste="; ".join(
                   hp.text(x, "de", SPRACH_INDEX) for x in stufen["bank"][0])),
@@ -946,7 +867,7 @@ if agent:
         "business_description": f["beschreibung"].strip() or ", ".join(
             T["betriebe"].get(x, x) for x in f["bereiche"]),
         "weather_facts": " ".join([T["bank_pruefung"].format(
-            station=st_info["name"], km=st_info["km"]), *zahlensaetze, T["bank_grenze"]]),
+            station=st_info["name"], km=st_info["entfernung_km"]), *zahlensaetze, T["bank_grenze"]]),
         "recommended_actions": " ".join(f"{i}. {x}." for i, x in enumerate(aktionen, 1)),
         "bank_talking_points": " ".join(bankpunkte),
     }, T["gespraech"], "de" if sprache == "Deutsch" else "en", key=f"stimme_{f['uid']}")
@@ -962,17 +883,36 @@ gewaehlt = auswahl(
     st.radio, "verlauf", T["verlauf"], list(GEFAHREN), horizontal=True,
     label_visibility="collapsed",
     format_func=lambda g: f"{GEFAHREN[g][1]} {T['namen'][GEFAHREN[g][0]]}")
-st.altair_chart(verlauf_diagramm(kz, GEFAHREN[gewaehlt][0], frueher, spaeter,
+kennzahl = GEFAHREN[gewaehlt][0]
+st.altair_chart(verlauf_diagramm(jahre[kennzahl], frueher, spaeter,
                                  GEFAHREN[gewaehlt][2], T["jahr"], T["tage"]), width="stretch")
-st.caption(T["verlauf_hilfe"].format(frueher=label_a, spaeter=label_b))
+t = kennzahlen[kennzahl]["trend"]
+st.caption(T["verlauf_hilfe"].format(frueher=label_a, spaeter=label_b) + " " + (
+    T["trend"].format(von=frueher[0], bis=spaeter[1], wert=zahl(t["pro_jahrzehnt"], True),
+                      sig=T["trend_sig"][t["signifikant"]]) if t else T["trend_fehlt"]))
 
 # 6) Bericht und Details
-anzeige = tabelle.rename(index=T["namen"], columns=T["namen"])
+def trend_text(t):
+    return f"{zahl(t['pro_jahrzehnt'], True)}{' *' if t['signifikant'] else ''}" if t else "–"
+
+
+S = T["spalten"]
+anzeige = pd.DataFrame([{
+    S["gefahr"]: T["namen"][GEFAHREN[b["gefahr"]][0]],
+    label_a: zahl(kennzahlen[GEFAHREN[b["gefahr"]][0]]["referenz"]),
+    label_b: zahl(kennzahlen[GEFAHREN[b["gefahr"]][0]]["aktuell"]),
+    S["aenderung"]: zahl(kennzahlen[GEFAHREN[b["gefahr"]][0]]["veraenderung"], True),
+    S["trend"]: trend_text(kennzahlen[GEFAHREN[b["gefahr"]][0]]["trend"]),
+    S["gefaehrdung"]: b["gefaehrdung"],
+    S["anfaelligkeit"]: b["anfaelligkeit"],
+    S["punkte"]: b["punkte"],
+    S["risiko"]: T["risiko"][b["bewertung"]],
+} for b in bewertungen]).set_index(S["gefahr"])
 bericht = T["bericht"].format(
     firma=firmenname, adresse=f"{f['adresse'] or f['name']} ({lat:.5f}, {lon:.5f})",
     beschreibung=" ".join(f["beschreibung"].split()) or "-",
     betrieb=", ".join(T["betriebe"].get(x, x) for x in f["bereiche"]),
-    station=st_info["name"], id=st_info["id"], km=st_info["km"],
+    station=st_info["name"], id=st_info["id"], km=st_info["entfernung_km"],
     tabelle=anzeige.to_markdown(), hitze=hitze_grenze, regen=regen_grenze,
     liste="\n\n".join(
         f"### {T['stufe_titel'][k]}\n\n" + "\n".join(f"- {bank_zeile(x)}" for x in liste_)
@@ -984,6 +924,7 @@ st.download_button(T["download"], bericht, type="primary",
 
 with st.expander(T["details"]):
     st.dataframe(anzeige, width="stretch")
+    st.markdown(T["risiko_regel"].format(spaeter=label_b))
     st.caption(T["methode"].format(
         station=st_info["name"], id=st_info["id"], von=st_info["von"], bis=st_info["bis"],
         n_a=n_a, n_b=n_b))

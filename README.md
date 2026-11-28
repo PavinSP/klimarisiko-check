@@ -4,7 +4,8 @@ Hackathon "KI für nachhaltige Entwicklung" (Würzburg, 28.11.2026), Hyko-Thema 
 
 Eine kleine Streamlit-App: Firma suchen, Betrieb frei beschreiben, dann zeigt sie
 anhand von DWD-Stationsdaten, wie sich Hitze-, Frost- und Starkregentage über die
-Jahrzehnte verändert haben, und schlägt 3 Maßnahmen vor.
+Jahrzehnte verändert haben, bewertet das Risiko für den Betrieb und schlägt
+Maßnahmen vor.
 
 ## Start
 
@@ -14,6 +15,9 @@ streamlit run klimacheck.py
 ```
 
 Online-Demo: Streamlit Community Cloud, aktualisiert sich bei jedem Push auf `main`.
+
+Tests (ohne Netz): `python -m unittest`
+Nur Klimadaten als JSON: `python klimadaten.py 49.7913 9.9534`
 
 ## Lokale KI (optional)
 
@@ -44,12 +48,16 @@ Schlüssel gehören in `.streamlit/secrets.toml` (wird nicht eingecheckt).
 
 1. Firma oder Adresse tippen, Vorschlag wählen (OpenStreetMap: Photon, Nominatim)
 2. Website lesen, Tätigkeit zusammenfassen; Text und Bereiche sind frei änderbar
-3. Nächstgelegene DWD-Station mit langer, aktueller Messreihe wählen
+3. Nächstgelegene aktive DWD-Station mit Daten seit 1961 wählen; hat sie zu große
+   Lücken, die nächste versuchen (`klimadaten.py`, Download-Cache in `data_cache/`)
 4. Tageswerte laden (historical + recent, Duplikate entfernen)
-5. Pro Jahr zählen: Hitzetage (TXK ≥ 30 °C), Frosttage (TNK < 0 °C), Starkregentage (RSK ≥ 20 mm)
-6. Unvollständige Jahre ausschließen, zwei Zeiträume vergleichen
-7. Eine Maßnahme je Gefahr (Regeln, auf Wunsch KI), Kurzbericht als Download
-8. Anzeige auf Deutsch oder Englisch
+5. Pro Jahr zählen: Hitzetage (TXK ≥ 30 °C), Frosttage (TNK < 0 °C), Starkregentage (RSK ≥ 20 mm);
+   das laufende Jahr und Jahre mit weniger als 350 Messtagen auslassen
+6. Zwei Zeiträume vergleichen, Trend mit Sen-Steigung und Mann-Kendall-Test
+7. Risiko je Gefahr (`risiko.py`) = Gefährdung am Standort (0–3) + Anfälligkeit des
+   Betriebs (0–2, bei mehreren Bereichen der höchste Wert): 0–1 gering, 2–3 mittel, 4–5 hoch
+8. Maßnahmen nach Risiko sortiert (Regeln, auf Wunsch KI), Kurzbericht als Download
+9. Anzeige auf Deutsch oder Englisch
 
 Die Zahlen kommen immer aus dem Code, nie von der KI.
 
@@ -62,6 +70,7 @@ an ElevenLabs.
 ## Hinweis
 
 Auswertung vergangener Messwerte der nächsten Station. Keine Klimaprognose und
-kein Hochwasser- oder Standortgutachten.
+kein Hochwasser- oder Standortgutachten. Kurze Starkregen sind in Tageswerten
+nicht sichtbar. Stationsverlegungen können Zeitreihen beeinflussen.
 
 Datenquellen: Deutscher Wetterdienst (DWD), Open Data; © OpenStreetMap-Mitwirkende.
