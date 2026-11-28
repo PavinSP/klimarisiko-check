@@ -232,6 +232,8 @@ TEXTE = {
         "quelle_ki": "✨ Von der KI zusammengefasst. Bitte prüfen und anpassen.",
         "quelle_web": "Von der Website übernommen. Bitte prüfen und anpassen.",
         "quelle_leer": "Keine Angaben gefunden. Bitte kurz selbst beschreiben.",
+        "quelle_portal": "Diese Website gehört nicht zu Ihrem Betrieb (z. B. eine Suchmaschine). "
+                         "Bitte die eigene Website eintragen oder den Betrieb kurz selbst beschreiben.",
         "quelle_leer_web": "Die Website konnte nicht ausgewertet werden. Ihr Text bleibt.",
         "bereiche": "Wetterempfindliche Bereiche",
         "bereiche_fehlen": "Beschreiben Sie Ihren Betrieb oder wählen Sie mindestens einen Bereich.",
@@ -461,6 +463,8 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "quelle_ki": "✨ Summarised by AI. Please check and adjust.",
         "quelle_web": "Taken from the website. Please check and adjust.",
         "quelle_leer": "No details found. Please describe it briefly yourself.",
+        "quelle_portal": "This website is not your business (for example a search engine). Please "
+                         "enter your own website or describe the business briefly yourself.",
         "quelle_leer_web": "The website could not be read. Your text is unchanged.",
         "bereiche": "Weather-sensitive areas",
         "bereiche_fehlen": "Describe your business or pick at least one area.",
@@ -859,17 +863,20 @@ def verstehe(f):
         f["website"] = f.get("website") or fm.website_zu(f["osm"])
     except Exception:
         f.setdefault("website", "")
-    if f["website"]:
+    portal = bool(f["website"]) and fm.ist_portal(f["website"])
+    if f["website"] and not portal:
         try:
             meta, text = fm.website_lesen(f["website"])
         except Exception:
             pass
-    beschreibung, bereiche, quelle = "", [], "quelle_leer"
+    beschreibung, bereiche, quelle = "", [], "quelle_portal" if portal else "quelle_leer"
+    # Der Karteneintrag zaehlt nur bei einer Firma (nicht bei Strasse, Haltestelle, Ort)
+    art = f.get("art", "") if f.get("ist_firma") else ""
     modell = fm.ki_modell()
     if modell and (text or meta):
         try:
             beschreibung, bereiche = fm.ki_profil(
-                modell, f["firmenname"], f["adresse"], f["art"], meta + " " + text,
+                modell, f["firmenname"], f["adresse"], art, meta + " " + text,
                 KI_SPRACHE)
             quelle = "quelle_ki"
         except Exception:
@@ -878,7 +885,7 @@ def verstehe(f):
         beschreibung, quelle = meta, "quelle_web"
     if not beschreibung and f.get("beschreibung"):
         beschreibung, quelle = f["beschreibung"], "quelle_leer_web"
-    bereiche = bereiche or fm.bereiche_erkennen(f"{f['firmenname']} {f['art']} {beschreibung}")
+    bereiche = bereiche or fm.bereiche_erkennen(f"{f['firmenname']} {art} {beschreibung}")
     f.update(beschreibung=beschreibung, bereiche=bereiche, quelle=quelle,
              erkannt_fuer=beschreibung, neu=False, webtext=" ".join(f"{meta} {text}".split())[:3000])
 

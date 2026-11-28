@@ -295,6 +295,19 @@ def _frage_ki(modell, auftrag, schema):
     return json.loads(antwort.json()["message"]["content"])
 
 
+# Grosse Portale beschreiben nie einen kleinen Betrieb: nicht lesen
+PORTALE = ("google.", "bing.", "duckduckgo.", "yahoo.", "facebook.", "instagram.", "youtube.",
+           "wikipedia.", "amazon.", "linkedin.", "twitter.", "x.com", "tiktok.", "ebay.",
+           "openstreetmap.", "maps.app", "goo.gl")
+
+
+def ist_portal(url):
+    """True fuer Suchmaschinen, soziale Netzwerke und andere Portale."""
+    host = urlparse(url if "://" in url else "https://" + url).hostname or ""
+    host = host.removeprefix("www.")
+    return any(host.startswith(p) or f".{p}" in f".{host}" for p in PORTALE)
+
+
 @st.cache_data(ttl=3600, show_spinner=False)
 def ki_profil(modell, name, adresse, art, webtext, sprache):
     """Was macht der Betrieb? Gibt (Beschreibung, Bereiche) zurueck."""
@@ -310,6 +323,8 @@ Aufgabe:
 1. "beschreibung": 2 kurze, einfache Saetze auf {sprache}: Was macht die Firma, wie verdient
    sie Geld, welche Ablaeufe gehoeren dazu (z. B. Fertigung, Lager, Lieferung, Montage)?
    Nur was der Text oder der Karteneintrag hergibt. Nichts erfinden.
+   Beschreibt der Text keinen Betrieb an diesem Ort (z. B. Suchmaschine, Portal, Fehlerseite),
+   dann "beschreibung" leer lassen und keine Bereiche nennen.
 2. "bereiche": nur die Bereiche, die klar dazu passen:
 {liste}"""
     ergebnis = _frage_ki(modell, auftrag, schema)
