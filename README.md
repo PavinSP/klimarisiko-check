@@ -41,6 +41,8 @@ Online-Demo: Dort gibt es kein Ollama.
   Pfad in `WHISPER_MODEL`), sonst über ElevenLabs mit `ELEVENLABS_API_KEY`.
 - **Erklären lassen:** Ein ElevenLabs-Agent erklärt Ergebnis, Maßnahmen und das
   Bankgespräch. Einrichtung: [docs/elevenlabs-agent.md](docs/elevenlabs-agent.md).
+- **Figur:** Während des Gesprächs schwebt eine animierte Figur über der Seite.
+  Auswahl mit `KLIMA_FIGUR`, Vorschau: `streamlit run figuren_vorschau.py`.
 
 Schlüssel gehören in `.streamlit/secrets.toml` (wird nicht eingecheckt).
 

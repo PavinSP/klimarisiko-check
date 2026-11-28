@@ -102,6 +102,22 @@ Enable both overrides **before** adding these lines, otherwise the call is rejec
 
 **Never commit an API key.** The agent ID alone is enough for the voice assistant.
 
+## Animated character
+
+While a conversation runs, a small character floats over the page: it listens, talks with its
+mouth following the voice, shows the assistant's words in a speech bubble, can be dragged, and
+has a stop button. Six characters are available; preview them without any cost:
+
+```
+streamlit run figuren_vorschau.py --server.port 8503
+```
+
+Pick one in `.streamlit/secrets.toml` (default `wolke`):
+
+```toml
+KLIMA_FIGUR = "sonne"   # wolke, sonne, tropfen, blatt, windrad, erde
+```
+
 ## What is sent to ElevenLabs
 
 Once the user presses start: their voice, and the company name, location, description, weather

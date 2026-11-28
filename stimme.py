@@ -17,6 +17,8 @@ from pathlib import Path
 import requests
 import streamlit as st
 
+import figuren
+
 SDK = "https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.38.0/+esm"
 
 
@@ -100,7 +102,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .verlauf p { margin: 6px 0; }
 """
 
-_JS = """
+_JS = figuren.JS + """
 export default function ({ data, parentElement }) {
   const knopf = parentElement.querySelector("button");
   const status = parentElement.querySelector(".status");
@@ -118,24 +120,37 @@ export default function ({ data, parentElement }) {
     z.verbindet = true; zeige();
     status.textContent = T.verbinde; verlauf.replaceChildren();
     let beendet = false;
+    // Die Figur erscheint, solange das Gespraech laeuft
+    z.figur?.weg(true);
+    const figur = (z.figur = data.figur && schwebendeFigur({
+      svg: data.figur.svg, name: data.figur.name, endeText: T.ende,
+      ende: () => z.gespraech?.endSession(),
+    }));
+    figur?.zustand("verbinde"); figur?.sage("…");
     try {
       try {
         const probe = await navigator.mediaDevices.getUserMedia({ audio: true });
         probe.getTracks().forEach((t) => t.stop());
-      } catch { status.textContent = T.mikrofon; return; }
+      } catch { status.textContent = T.mikrofon; figur?.weg(); return; }
 
       const { Conversation } = await import(data.sdk);
       const optionen = {
         agentId: data.agent,
         dynamicVariables: data.variablen,
-        onModeChange: ({ mode }) => { status.textContent = mode === "speaking" ? T.spricht : T.hoert; },
+        onConnect: () => { status.textContent = T.hoert; figur?.zustand("hoert"); figur?.sage(""); },
+        onModeChange: ({ mode }) => {
+          status.textContent = mode === "speaking" ? T.spricht : T.hoert;
+          figur?.zustand(mode === "speaking" ? "spricht" : "hoert");
+        },
         onMessage: ({ message, role, source }) => {
+          const vomNutzer = (role || source) === "user";
+          if (!vomNutzer) figur?.sage(message);          // Untertitel in der Sprechblase
           const zeile = document.createElement("p");
-          zeile.textContent = ((role || source) === "user" ? "🗣️ " : "🤖 ") + message;
+          zeile.textContent = (vomNutzer ? "🗣️ " : "🤖 ") + message;
           verlauf.append(zeile); verlauf.scrollTop = verlauf.scrollHeight;
         },
         onDisconnect: (d) => {
-          beendet = true; z.gespraech = null;
+          beendet = true; z.gespraech = null; figur?.weg();
           status.textContent = d?.reason === "error" ? `${T.fehler} ${d.message}` : T.beendet;
           zeige();
         },
@@ -146,10 +161,13 @@ export default function ({ data, parentElement }) {
       if (data.stimme) overrides.tts = { voiceId: data.stimme };
       if (Object.keys(overrides).length) optionen.overrides = overrides;
       const gespraech = await Conversation.startSession(optionen);
+      figur?.lautstaerke(() => ({ aus: gespraech.getOutputVolume?.() ?? 0,
+                                  ein: gespraech.getInputVolume?.() ?? 0 }));
       if (!parentElement.isConnected) await gespraech.endSession();
       else if (!beendet) z.gespraech = gespraech;
     } catch (e) {
       status.textContent = `${T.fehler} ${e?.message ?? e?.reason ?? e}`;
+      figur?.weg();
     } finally {
       z.verbindet = false; zeige();
     }
@@ -157,7 +175,10 @@ export default function ({ data, parentElement }) {
   zeige();
 
   // Nur auflegen, wenn das Element wirklich von der Seite verschwunden ist.
-  return () => setTimeout(() => { if (!parentElement.isConnected) z.gespraech?.endSession(); }, 300);
+  return () => setTimeout(() => {
+    if (parentElement.isConnected) return;
+    if (z.gespraech) z.gespraech.endSession(); else z.figur?.weg(true);
+  }, 300);
 }
 """
 
@@ -168,5 +189,7 @@ def assistent(agent, variablen, texte, sprache, key):
     """Knopf zum Starten und Beenden des Gespraechs mit dem Agenten."""
     erlaubt = einstellung("ELEVENLABS_ALLOW_OVERRIDES").lower() == "true"
     stimme_id = einstellung(f"ELEVENLABS_VOICE_{sprache.upper()}") if erlaubt else ""
+    gewaehlt = figuren.figur(einstellung("KLIMA_FIGUR"))
     _assistent(key=key, data={"agent": agent, "variablen": variablen, "texte": texte, "sdk": SDK,
-                              "sprache": sprache if erlaubt else None, "stimme": stimme_id or None})
+                              "sprache": sprache if erlaubt else None, "stimme": stimme_id or None,
+                              "figur": {"svg": gewaehlt["svg"], "name": gewaehlt["name"]}})
