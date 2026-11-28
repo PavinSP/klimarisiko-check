@@ -164,6 +164,7 @@ export default function ({ data, parentElement, setTriggerValue }) {
         },
         onDisconnect: (d) => {
           beendet = true; z.gespraech = null; figur?.weg();
+          if (z.daten?.interview) z.senden?.("ende", Date.now());    // App blendet das Gespraech aus
           status.textContent = d?.reason === "error" ? `${T.fehler} ${d.message}` : T.beendet;
           zeige();
         },
@@ -208,7 +209,7 @@ export default function ({ data, parentElement, setTriggerValue }) {
 _assistent = st.components.v2.component("klima_sprachassistent", html=_HTML, css=_CSS, js=_JS)
 
 
-def assistent(agent, variablen, texte, sprache, key, kontext="", bei_antwort=None):
+def assistent(agent, variablen, texte, sprache, key, kontext="", bei_antwort=None, bei_ende=None):
     """Knopf zum Starten und Beenden des Gespraechs mit dem Agenten.
 
     kontext: was gerade auf der Seite steht (und was die Firmen-Website sagt). Wird beim
@@ -221,4 +222,5 @@ def assistent(agent, variablen, texte, sprache, key, kontext="", bei_antwort=Non
                               "sprache": sprache if erlaubt else None, "stimme": stimme_id or None,
                               "figur": {"svg": gewaehlt["svg"], "name": gewaehlt["name"]},
                               "kontext": kontext, "interview": bool(bei_antwort)},
-               **({"on_antwort_change": bei_antwort} if bei_antwort else {}))
+               **({"on_antwort_change": bei_antwort} if bei_antwort else {}),
+               **({"on_ende_change": bei_ende} if bei_ende else {}))

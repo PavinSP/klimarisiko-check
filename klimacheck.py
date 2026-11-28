@@ -154,6 +154,15 @@ TEXTE = {
         "weiter_ergebnis": "Weiter zur Auswertung",
         "weiter_massnahmen": "Was kann ich tun?",
         "weiter_interview": "Weiter zum Interview",
+        "iv_wahl": "Wie möchten Sie die Fragen beantworten?",
+        "iv_sprechen": "🎙️ Sprechen",
+        "iv_sprechen_hilfe": "Die Klimafee stellt die Fragen und hört zu. Ihre Antworten erscheinen im Chat.",
+        "iv_tippen": "⌨️ Tippen",
+        "iv_tippen_hilfe": "Antworten Sie im Chat mit Ja, Nein oder in eigenen Worten.",
+        "iv_start_hinweis": "🎙️ Klicken Sie unten rechts auf „Gespräch starten“.",
+        "iv_ende": "Gespräch beendet. Sie können im Chat weiter tippen.",
+        "iv_nochmal": "🎙️ Wieder sprechen",
+        "iv_wechseln": "Antwortart ändern",
         "begruessung_interview": "Hallo! Ich stelle Ihnen ein paar kurze Fragen zu Ihrem Betrieb. "
                                  "Damit wird die Einschätzung genauer. Können wir anfangen?",
         "kontext_interview": "Deine Aufgabe auf dieser Seite: das Interview zur Anfälligkeit des Betriebs "
@@ -374,6 +383,15 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "weiter_ergebnis": "Show the analysis",
         "weiter_massnahmen": "What can I do?",
         "weiter_interview": "On to the interview",
+        "iv_wahl": "How would you like to answer the questions?",
+        "iv_sprechen": "🎙️ Talk",
+        "iv_sprechen_hilfe": "The Klimafee asks the questions and listens. Your answers appear in the chat.",
+        "iv_tippen": "⌨️ Type",
+        "iv_tippen_hilfe": "Answer in the chat with yes, no or in your own words.",
+        "iv_start_hinweis": "🎙️ Click “Start conversation” at the bottom right.",
+        "iv_ende": "Conversation ended. You can keep typing in the chat.",
+        "iv_nochmal": "🎙️ Talk again",
+        "iv_wechseln": "Change how I answer",
         "begruessung_interview": "Hello! I'll ask you a few short questions about your business. "
                                  "That makes the assessment more accurate. Shall we start?",
         "kontext_interview": "Your task on this page: run the vulnerability interview together with the "
@@ -763,6 +781,19 @@ def stimme_antwort():
         iv.antwort_von_stimme(str(firma_jetzt.get("osm") or firma_jetzt.get("name")), antwort)
 
 
+def stimme_ende():
+    """Das Sprachgespraech im Interview ist beendet: Figur und Protokoll verschwinden."""
+    firma_jetzt = st.session_state.get("firma")
+    if firma_jetzt and st.session_state.get("schritt") == 4:
+        firma_jetzt["iv_stimme_fertig"] = True
+
+
+def iv_waehle(modus):
+    firma_jetzt = st.session_state["firma"]
+    firma_jetzt["iv_modus"] = modus
+    firma_jetzt["iv_stimme_fertig"] = False
+
+
 def assistent_zeigen(wetter="", massnahmen_liste="", bank=""):
     """Sprachassistent unten rechts, auf jeder Seite. Er bekommt den Seiteninhalt als Kontext."""
     agent = sp.einstellung("ELEVENLABS_AGENT_ID")
@@ -806,7 +837,8 @@ def assistent_zeigen(wetter="", massnahmen_liste="", bank=""):
             "recommended_actions": massnahmen_liste or offen,
             "bank_talking_points": bank or offen,
         }, T["gespraech"], "de" if sprache == "Deutsch" else "en", key="stimme",
-            kontext="\n".join(teile), bei_antwort=stimme_antwort if schritt == 4 else None)
+            kontext="\n".join(teile), bei_antwort=stimme_antwort if schritt == 4 else None,
+            bei_ende=stimme_ende if schritt == 4 else None)
 
 
 def start_streifen():
@@ -1099,6 +1131,19 @@ if schritt == 3:
     navigation(2, 4, T["weiter_interview"])
 
 # ======================= Schritt 4: Interview =======================
+if schritt == 4 and f.get("iv_modus") is None:
+    # Zuerst waehlen: sprechen oder tippen
+    st.subheader(T["iv_wahl"])
+    for spalte, (modus, titel, hilfe) in zip(st.columns(2), [
+            ("sprechen", "iv_sprechen", "iv_sprechen_hilfe"), ("tippen", "iv_tippen", "iv_tippen_hilfe")]):
+        with spalte.container(border=True):
+            st.markdown(f"### {T[titel]}")
+            st.caption(T[hilfe])
+            st.button(T[titel], key=f"iv_wahl_{modus}", type="primary", width="stretch",
+                      on_click=iv_waehle, args=(modus,))
+    navigation(3, 5, T["weiter_massnahmen"])
+    st.stop()
+
 if schritt == 4:
     # 2b) KI-Klimaberater: Interview zur Anfaelligkeit des Betriebs
     iv_gefaehrdung = {b["gefahr"]: b["gefaehrdung"] for b in bewertungen}
@@ -1112,7 +1157,15 @@ if schritt == 4:
                                       b=zahlen(*werte(g))[1])
                  for g, (spalte, _, _) in GEFAHREN.items()},
         sprache_index=SPRACH_INDEX, ki_sprache=KI_SPRACHE)
-    assistent_zeigen(wetter_fakten)          # kennt jetzt die aktuelle Frage aus dem Chat
+    if f["iv_modus"] == "sprechen" and not f.get("iv_stimme_fertig"):
+        st.caption(T["iv_start_hinweis"])
+        assistent_zeigen(wetter_fakten)      # kennt jetzt die aktuelle Frage aus dem Chat
+    elif f["iv_modus"] == "sprechen":
+        st.caption(T["iv_ende"])
+        st.button(T["iv_nochmal"], key="iv_nochmal", on_click=iv_waehle, args=("sprechen",))
+    else:
+        st.button(T["iv_wechseln"], key="iv_wechseln", icon=":material/swap_horiz:",
+                  on_click=lambda: f.update(iv_modus=None))
     navigation(3, 5, T["weiter_massnahmen"])
 
 # ======================= Massnahmen berechnen (Schritt 5 und Bericht) ===============
