@@ -2,7 +2,7 @@
 Klimarisiko-Check fuer den Standort  -  Hackathon "KI fuer nachhaltige Entwicklung"
 Daten: Deutscher Wetterdienst (DWD), Open Data, Tageswerte KL
 
-Start:  pip install streamlit pandas requests tabulate
+Start:  pip install -U streamlit pandas requests tabulate
         streamlit run klimacheck.py
 """
 
@@ -16,23 +16,13 @@ import pandas as pd
 import requests
 import streamlit as st
 
+import firma as fm
+import handlungsplan as hp
+import stimme as sp
+
 BASE = ("https://opendata.dwd.de/climate_environment/CDC/"
         "observations_germany/climate/daily/kl")
 STATION_LIST = f"{BASE}/historical/KL_Tageswerte_Beschreibung_Stationen.txt"
-
-# Orte zum Auswaehlen (Name -> lat, lon). Einfach erweitern.
-ORTE = {
-    "Würzburg":      (49.7913, 9.9534),
-    "Schweinfurt":   (50.0498, 10.2336),
-    "Kitzingen":     (49.7400, 10.1500),
-    "Bad Kissingen": (50.1996, 10.0772),
-    "Aschaffenburg": (49.9769, 9.1521),
-    "Bamberg":       (49.8988, 10.9028),
-    "Nürnberg":      (49.4521, 11.0767),
-    "München":       (48.1374, 11.5755),
-    "Frankfurt":     (50.1109, 8.6821),
-}
-
 
 # ----------------------------------------------------------------------
 # Daten laden
@@ -201,6 +191,32 @@ MASSNAHMEN = {
         "frost": [("Winterreifen und Batteriecheck früher im Jahr einplanen",
                    "Schedule winter tyres and battery checks earlier in the year")],
     },
+    "Büro und Kundenräume": {
+        "hitze": [("Sonnenschutz an Fenstern und Lüften in den kühlen Stunden",
+                   "Shade the windows and air the rooms during the cooler hours")],
+        "regen": [("Rückstauschutz und Abläufe an Eingang und Keller prüfen",
+                   "Check backflow protection and drains at the entrance and basement")],
+        "frost": [("Wege und Eingang früh räumen, Leitungen vor Frost schützen",
+                   "Clear paths and entrances early and protect pipes from frost")],
+    },
+    "Landwirtschaft und Außenarbeit": {
+        "hitze": [("Arbeit in die kühlen Stunden legen, Wasser und Schatten sichern",
+                   "Work in the cooler hours and secure water and shade")],
+        "regen": [("Entwässerung prüfen und Boden vor Abschwemmung schützen",
+                   "Check drainage and protect soil from being washed away")],
+        "frost": [("Frostschutz für empfindliche Kulturen und Wasserleitungen planen",
+                   "Plan frost protection for sensitive crops and water pipes")],
+    },
+}
+
+# Wessen Massnahme zaehlt zuerst, wenn ein Betrieb mehrere Bereiche hat
+VORRANG = {
+    "hitze": ["Baustellen", "Landwirtschaft und Außenarbeit", "Werkhalle",
+              "Büro und Kundenräume", "Lager im Freien", "Fuhrpark"],
+    "regen": ["Lager im Freien", "Baustellen", "Landwirtschaft und Außenarbeit",
+              "Fuhrpark", "Werkhalle", "Büro und Kundenräume"],
+    "frost": ["Baustellen", "Landwirtschaft und Außenarbeit", "Lager im Freien",
+              "Fuhrpark", "Werkhalle", "Büro und Kundenräume"],
 }
 
 
@@ -223,7 +239,7 @@ def stufe(frueher, spaeter):
     return "viel_mehr" if not frueher or diff / frueher >= 0.5 else "mehr"
 
 
-def empfehlungen(betrieb, tabelle):
+def empfehlungen(bereiche, tabelle):
     """Eine Massnahme je Gefahr. Zuerst, was zugenommen hat (relativ),
     danach der Rest nach heutiger Haeufigkeit."""
     def rang(g):
@@ -232,7 +248,8 @@ def empfehlungen(betrieb, tabelle):
             return (1, (b - a) / a if a else float("inf"))
         return (0, b)
     reihenfolge = sorted(GEFAHREN, key=rang, reverse=True)
-    return [(g, MASSNAHMEN[betrieb][g][0]) for g in reihenfolge]
+    return [(g, MASSNAHMEN[next(x for x in VORRANG[g] if x in bereiche)][g][0])
+            for g in reihenfolge]
 
 
 # ----------------------------------------------------------------------
@@ -242,8 +259,62 @@ TEXTE = {
     "Deutsch": {
         "titel": "Klimarisiko-Check",
         "untertitel": "Wie hat sich das Wetter an Ihrem Standort verändert und was können Sie tun?",
-        "standort": "📍 Ihr Standort",
-        "betrieb": "🏭 Ihr Betrieb",
+        "s_firma": "1 · Ihr Unternehmen",
+        "suche": "Firmenname und Ort, oder Adresse",
+        "suche_beispiel": "z. B. SEHO Systems Kreuzwertheim",
+        "datenschutz": "Die Suche läuft über OpenStreetMap.",
+        "nichts": "Nichts gefunden. Geben Sie Straße, Hausnummer und Ort ein.",
+        "suchfehler": "Die Suche ist gerade nicht erreichbar: {fehler}",
+        "aendern": "Andere Firma",
+        "name": "Firmenname",
+        "punkte": "Orange: Ihr Standort. Blau: Wetterstation.",
+        "korrigieren": "Standort ungenau?",
+        "koordinaten": "Koordinaten einfügen (Breite, Länge), z. B. aus einer Karten-App",
+        "koordinaten_fehler": "Bitte so eingeben: 49.7905, 9.5264",
+        "s_betrieb": "2 · Was macht Ihr Betrieb?",
+        "website": "Website (optional)",
+        "lesen": "Website auswerten",
+        "verstehen": "Betrieb wird erkannt ...",
+        "beschreibung": "Tätigkeit und Geschäftsmodell (frei änderbar)",
+        "beschreibung_beispiel": "z. B. Wir bauen Holzfenster, lagern Holz draußen und "
+                                 "montieren beim Kunden.",
+        "quelle_ki": "✨ Von der KI zusammengefasst. Bitte prüfen und anpassen.",
+        "quelle_web": "Von der Website übernommen. Bitte prüfen und anpassen.",
+        "quelle_leer": "Keine Angaben gefunden. Bitte kurz selbst beschreiben.",
+        "quelle_leer_web": "Die Website konnte nicht ausgewertet werden. Ihr Text bleibt.",
+        "bereiche": "Wetterempfindliche Bereiche",
+        "bereiche_fehlen": "Beschreiben Sie Ihren Betrieb oder wählen Sie mindestens einen Bereich.",
+        "auswahl": "Bitte wählen",
+        "ki_knopf": "✨ Mit KI auf meinen Betrieb zuschneiden",
+        "ki_laeuft": "Die KI schreibt Ihre Maßnahmen ...",
+        "ki_fehler": "Die KI hat nicht geantwortet. Es gelten die Standard-Maßnahmen.",
+        "ki_hinweis": "✨ KI-Vorschläge zu Ihrer Beschreibung. Bitte fachlich prüfen.",
+        "wenig_jahre": "Hinweis: Vergleich beruht nur auf {n_a} bzw. {n_b} vollständigen Jahren.",
+        "sprechen": "🎙️ Oder einfach erzählen, was Ihr Betrieb macht",
+        "zuhoeren": "Ihre Aufnahme wird verstanden ...",
+        "nichts_verstanden": "Nichts verstanden. Bitte noch einmal aufnehmen.",
+        "stimme_fehler": "Die Spracherkennung hat nicht geklappt. Bitte tippen Sie den Text.",
+        "stimme_online": "Die Aufnahme wird zur Erkennung an ElevenLabs gesendet.",
+        "quelle_stimme": "🎙️ Aus Ihrer Aufnahme. Bitte prüfen und anpassen.",
+        "assistent": "Erklären lassen",
+        "assistent_hinweis": "Der Assistent erklärt Ergebnis und Maßnahmen und übt mit Ihnen das "
+                             "Bankgespräch. Beim Start gehen Ihre Stimme und diese Auswertung "
+                             "an ElevenLabs.",
+        "assistent_fehlt": "Sprachassistent noch nicht eingerichtet "
+                           "(Anleitung: docs/elevenlabs-agent.md).",
+        "bank": "Das sagen Sie der Bank",
+        "bank_pruefung": "Wir haben die gemessenen Wetterdaten für unseren Standort geprüft: "
+                         "DWD-Station {station}, {km:.0f} km entfernt.",
+        "bank_zahl": "{name} pro Jahr: {a} ({frueher}), {b} ({spaeter}).",
+        "bank_massnahmen": "Diese Maßnahmen wurden uns vorgeschlagen: {liste}.",
+        "bank_grenze": "Das sind Messwerte der Vergangenheit, keine Prognose und kein Gutachten.",
+        "begruessung": "Hallo! Ich habe den Klimarisiko-Check für {firma} vor mir. Soll ich "
+                       "erklären, was sich verändert hat?",
+        "gespraech": {"start": "🎙️ Gespräch starten", "ende": "⏹️ Gespräch beenden",
+                      "verbinde": "Verbinde ...", "spricht": "Der Assistent spricht",
+                      "hoert": "Ich höre zu", "beendet": "Gespräch beendet",
+                      "mikrofon": "Bitte erlauben Sie das Mikrofon im Browser.",
+                      "fehler": "Fehler:"},
         "einstellungen": "Einstellungen",
         "hitze_ab": "Hitzetag ab (°C)",
         "regen_ab": "Starkregentag ab (mm)",
@@ -268,6 +339,28 @@ TEXTE = {
         "tun": "Das können Sie tun",
         "wichtig": "Priorität {nr}",
         "warum": "{name}: {a} → {b} pro Jahr",
+        "stufe_titel": {"selbst": "🛠️ Selbst erledigen", "bank": "🏦 Investieren",
+                        "absichern": "🛡️ Absichern"},
+        "stufe_hilfe": {"selbst": "Wenig Geld, ab morgen möglich",
+                        "bank": "Mit Bank oder Förderprogramm",
+                        "absichern": "Versicherung, Verträge, Notfallplan"},
+        "kosten": "Kosten",
+        "weitere": "Weitere Maßnahmen ({n})",
+        "vorher": "Förderkredite und Zuschüsse immer vor Projektbeginn beantragen. "
+                  "Konditionen bei der Hausbank oder Förderstelle prüfen.",
+        "spaetfrost": "Für Wein und Obst zählen vor allem Frostnächte nach dem Austrieb "
+                      "im April und Mai. Die Zahl der Frosttage im Jahr zeigt das nur grob.",
+        "bank_invest": "Geplante Investitionen: {liste}.",
+        "bank_schutz": "Absicherung: {liste}.",
+        "bank_abschnitt": "Maßnahmen für das Bankgespräch",
+        "checkliste": """## Fragen, die die Bank stellen wird
+
+- [ ] Elementarschadenversicherung für Gebäude und Inhalt vorhanden?
+- [ ] Liegt der Standort in einem Überschwemmungs- oder Starkregengebiet?
+  (Hinweiskarte des LfU, Gefährdungsklasse beim Versicherer erfragen)
+- [ ] Gibt es hitzeempfindliche Maschinen, Waren oder Arbeitsplätze?
+- [ ] Welche Maßnahmen sind umgesetzt, welche geplant (Kosten, Zeitplan)?
+""",
         "verlauf": "Jahr für Jahr",
         "verlauf_hilfe": "Ein Balken = ein Jahr. Grau: {frueher}. Farbig: {spaeter}. "
                          "Linien: Durchschnitt.",
@@ -279,11 +372,12 @@ TEXTE = {
                    "{n_a} bzw. {n_b} vollständigen Jahren. „Kaum verändert“: Unterschied unter "
                    "1 Tag oder unter 10 % (einfache Regel, kein statistischer Test).",
         "datei": "klimarisiko",
-        "orte": {},
         "betriebe": {},
-        "bericht": """# Klimarisiko-Check: {ort}
+        "bericht": """# Klimarisiko-Check: {firma}
 
-**Betrieb:** {betrieb}
+**Standort:** {adresse}
+**Tätigkeit:** {beschreibung}
+**Bereiche:** {betrieb}
 **Wetterstation:** {station} (ID {id}), {km:.0f} km entfernt
 **Datenquelle:** Deutscher Wetterdienst, Tageswerte, Open Data
 
@@ -294,7 +388,7 @@ TEXTE = {
 Schwellenwerte: Hitzetag ab {hitze} °C (Tagesmaximum),
 Starkregentag ab {regen} mm (Tagessumme), Frosttag unter 0 °C (Tagesminimum).
 
-## Empfohlene Maßnahmen
+## Maßnahmen für das Bankgespräch
 
 {liste}
 
@@ -307,8 +401,61 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
     "English": {
         "titel": "Climate Risk Check",
         "untertitel": "How has the weather at your location changed, and what can you do?",
-        "standort": "📍 Your location",
-        "betrieb": "🏭 Your business",
+        "s_firma": "1 · Your company",
+        "suche": "Company name and town, or address",
+        "suche_beispiel": "e.g. SEHO Systems Kreuzwertheim",
+        "datenschutz": "Search uses OpenStreetMap.",
+        "nichts": "Nothing found. Enter street, house number and town.",
+        "suchfehler": "Search is not reachable right now: {fehler}",
+        "aendern": "Other company",
+        "name": "Company name",
+        "punkte": "Orange: your location. Blue: weather station.",
+        "korrigieren": "Location not exact?",
+        "koordinaten": "Paste coordinates (latitude, longitude), e.g. from a map app",
+        "koordinaten_fehler": "Please use this format: 49.7905, 9.5264",
+        "s_betrieb": "2 · What does your business do?",
+        "website": "Website (optional)",
+        "lesen": "Read website",
+        "verstehen": "Looking up your business ...",
+        "beschreibung": "Activity and business model (edit freely)",
+        "beschreibung_beispiel": "e.g. We build wooden windows, store timber outside and "
+                                 "install at customers' sites.",
+        "quelle_ki": "✨ Summarised by AI. Please check and adjust.",
+        "quelle_web": "Taken from the website. Please check and adjust.",
+        "quelle_leer": "No details found. Please describe it briefly yourself.",
+        "quelle_leer_web": "The website could not be read. Your text is unchanged.",
+        "bereiche": "Weather-sensitive areas",
+        "bereiche_fehlen": "Describe your business or pick at least one area.",
+        "auswahl": "Please choose",
+        "ki_knopf": "✨ Tailor to my business with AI",
+        "ki_laeuft": "The AI is writing your actions ...",
+        "ki_fehler": "The AI did not answer. The standard actions apply.",
+        "ki_hinweis": "✨ AI suggestions based on your description. Please have them checked.",
+        "wenig_jahre": "Note: this comparison uses only {n_a} and {n_b} complete years.",
+        "sprechen": "🎙️ Or just tell us what your business does",
+        "zuhoeren": "Understanding your recording ...",
+        "nichts_verstanden": "Nothing understood. Please record again.",
+        "stimme_fehler": "Speech recognition did not work. Please type the text.",
+        "stimme_online": "The recording is sent to ElevenLabs for recognition.",
+        "quelle_stimme": "🎙️ From your recording. Please check and adjust.",
+        "assistent": "Have it explained",
+        "assistent_hinweis": "The assistant explains the result and actions and practises the bank "
+                             "meeting with you. When you start, your voice and this analysis go "
+                             "to ElevenLabs.",
+        "assistent_fehlt": "Voice assistant not set up yet (guide: docs/elevenlabs-agent.md).",
+        "bank": "What to tell your bank",
+        "bank_pruefung": "We checked the measured weather data for our location: DWD station "
+                         "{station}, {km:.0f} km away.",
+        "bank_zahl": "{name} a year: {a} ({frueher}), {b} ({spaeter}).",
+        "bank_massnahmen": "These actions were suggested to us: {liste}.",
+        "bank_grenze": "These are past measurements, not a forecast or an expert report.",
+        "begruessung": "Hello! I have the climate risk check for {firma} in front of me. Shall I "
+                       "explain what has changed?",
+        "gespraech": {"start": "🎙️ Start conversation", "ende": "⏹️ End conversation",
+                      "verbinde": "Connecting ...", "spricht": "The assistant is speaking",
+                      "hoert": "I am listening", "beendet": "Conversation ended",
+                      "mikrofon": "Please allow the microphone in your browser.",
+                      "fehler": "Error:"},
         "einstellungen": "Settings",
         "hitze_ab": "Hot day from (°C)",
         "regen_ab": "Heavy rain day from (mm)",
@@ -331,6 +478,28 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
         "tun": "What you can do",
         "wichtig": "Priority {nr}",
         "warum": "{name}: {a} → {b} a year",
+        "stufe_titel": {"selbst": "🛠️ Do it yourself", "bank": "🏦 Invest",
+                        "absichern": "🛡️ Protect"},
+        "stufe_hilfe": {"selbst": "Little money, can start tomorrow",
+                        "bank": "With your bank or a funding programme",
+                        "absichern": "Insurance, contracts, emergency plan"},
+        "kosten": "Cost",
+        "weitere": "More actions ({n})",
+        "vorher": "Always apply for subsidised loans and grants before the project starts. "
+                  "Check the terms with your bank or the funding body.",
+        "spaetfrost": "For wine and fruit, what matters most is frost after budburst in "
+                      "April and May. The yearly frost-day count shows this only roughly.",
+        "bank_invest": "Planned investments: {liste}.",
+        "bank_schutz": "Protection: {liste}.",
+        "bank_abschnitt": "Actions for the bank meeting",
+        "checkliste": """## Questions your bank will ask
+
+- [ ] Do you have natural hazard insurance for building and contents?
+- [ ] Is the site in a flood or heavy rain risk area?
+  (LfU hazard map; ask your insurer for the hazard class)
+- [ ] Are there heat-sensitive machines, goods or workplaces?
+- [ ] Which measures are done, which are planned (cost, timeline)?
+""",
         "verlauf": "Year by year",
         "verlauf_hilfe": "One bar = one year. Grey: {frueher}. Colour: {spaeter}. Lines: average.",
         "jahr": "Year",
@@ -341,12 +510,15 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
                    "{n_b} complete years. “Little change”: a difference under 1 day or under "
                    "10% (a simple rule, not a statistical test).",
         "datei": "climate_risk",
-        "orte": {"Nürnberg": "Nuremberg", "München": "Munich"},
         "betriebe": {"Werkhalle": "Workshop", "Lager im Freien": "Outdoor storage",
-                     "Baustellen": "Construction sites", "Fuhrpark": "Vehicle fleet"},
-        "bericht": """# Climate Risk Check: {ort}
+                     "Baustellen": "Construction sites", "Fuhrpark": "Vehicle fleet",
+                     "Büro und Kundenräume": "Office and customer rooms",
+                     "Landwirtschaft und Außenarbeit": "Farming and outdoor work"},
+        "bericht": """# Climate Risk Check: {firma}
 
-**Business:** {betrieb}
+**Location:** {adresse}
+**Activity:** {beschreibung}
+**Areas:** {betrieb}
 **Weather station:** {station} (ID {id}), {km:.0f} km away
 **Data source:** German Weather Service (DWD), daily values, Open Data
 
@@ -357,7 +529,7 @@ Sie ist keine Klimaprognose und ersetzt kein Hochwasser- oder Standortgutachten.
 Thresholds: hot day from {hitze} °C (daily maximum),
 heavy rain day from {regen} mm (daily total), frost day below 0 °C (daily minimum).
 
-## Recommended actions
+## Actions for the bank meeting
 
 {liste}
 
@@ -429,6 +601,7 @@ with wahl:
     sprache = st.radio("Sprache / Language", list(TEXTE), horizontal=True, key="sprache")
 T = TEXTE[sprache]
 SPRACH_INDEX = list(TEXTE).index(sprache)           # 0 = Deutsch, 1 = English
+KI_SPRACHE = "Deutsch" if sprache == "Deutsch" else "Englisch"   # Sprache der KI-Antwort
 with kopf:
     st.title("🌡️ " + T["titel"])
 
@@ -444,11 +617,160 @@ def auswahl(widget, name, label, optionen, **kwargs):
 
 st.markdown(T["untertitel"])
 
-e1, e2 = st.columns(2)
-ort = auswahl(e1.selectbox, "ort", T["standort"], list(ORTE),
-              format_func=lambda o: T["orte"].get(o, o))
-betrieb = auswahl(e2.selectbox, "betrieb", T["betrieb"], list(MASSNAHMEN),
-                  format_func=lambda b: T["betriebe"].get(b, b))
+
+def feld(widget, ablage, name, label, **kwargs):
+    """Eingabefeld, dessen Wert beim Sprachwechsel erhalten bleibt (liegt in `ablage`)."""
+    key = f"{name}_{ablage.get('uid', 0)}_{sprache}"
+    if key not in st.session_state:
+        st.session_state[key] = ablage.get(name, "")
+    ablage[name] = widget(label, key=key, **kwargs)
+    return ablage[name]
+
+
+def neue_uid():
+    st.session_state["zaehler"] = st.session_state.get("zaehler", 0) + 1
+    return st.session_state["zaehler"]
+
+
+def waehle(treffer):
+    st.session_state["firma"] = {
+        **treffer, "uid": neue_uid(), "neu": True,
+        "firmenname": treffer["name"] if treffer["ist_firma"] else ""}
+
+
+def andere_firma():
+    st.session_state.pop("firma", None)
+
+
+def verstehe(f):
+    """Website suchen, lesen und den Betrieb zusammenfassen."""
+    meta, text = "", ""
+    try:
+        f["website"] = f.get("website") or fm.website_zu(f["osm"])
+    except Exception:
+        f.setdefault("website", "")
+    if f["website"]:
+        try:
+            meta, text = fm.website_lesen(f["website"])
+        except Exception:
+            pass
+    beschreibung, bereiche, quelle = "", [], "quelle_leer"
+    modell = fm.ki_modell()
+    if modell and (text or meta):
+        try:
+            beschreibung, bereiche = fm.ki_profil(
+                modell, f["firmenname"], f["adresse"], f["art"], meta + " " + text,
+                KI_SPRACHE)
+            quelle = "quelle_ki"
+        except Exception:
+            pass
+    if not beschreibung and meta:
+        beschreibung, quelle = meta, "quelle_web"
+    if not beschreibung and f.get("beschreibung"):
+        beschreibung, quelle = f["beschreibung"], "quelle_leer_web"
+    bereiche = bereiche or fm.bereiche_erkennen(f"{f['firmenname']} {f['art']} {beschreibung}")
+    f.update(beschreibung=beschreibung, bereiche=bereiche, quelle=quelle,
+             erkannt_fuer=beschreibung, neu=False)
+
+
+# Schritt 1: Firma suchen
+st.subheader(T["s_firma"])
+if "firma" not in st.session_state:
+    frage = feld(st.text_input, st.session_state.setdefault("suchfeld", {}), "text", T["suche"],
+                 placeholder=T["suche_beispiel"], live="500ms")
+    st.caption(T["datenschutz"])
+    if len(frage.strip()) >= 3:
+        try:
+            vorschlaege = fm.suche(frage.strip())
+        except Exception as fehler:
+            st.error(T["suchfehler"].format(fehler=fehler))
+            st.stop()
+        if not vorschlaege:
+            st.warning(T["nichts"])
+        for i, v in enumerate(vorschlaege):
+            zeichen = "🏢" if v["ist_firma"] else "📍"
+            st.button(f"{zeichen} **{v['name']}** · {v['adresse']}", key=f"v{i}_{v['osm']}",
+                      width="stretch", on_click=waehle, args=(v,))
+    st.stop()
+
+f = st.session_state["firma"]
+links, rechts = st.columns([3, 2])
+with links:
+    feld(st.text_input, f, "firmenname", T["name"])
+    st.markdown(f"📍 {f['adresse'] or f['name']}")
+    st.button(T["aendern"], icon=":material/search:", on_click=andere_firma)
+    with st.expander(T["korrigieren"]):
+        eingabe = feld(st.text_input, f, "koordinaten", T["koordinaten"])
+        if eingabe.strip():
+            try:
+                breite, laenge = (float(x) for x in eingabe.split(","))
+                assert 47 <= breite <= 56 and 5 <= laenge <= 16
+                f["lat"], f["lon"] = breite, laenge
+            except (ValueError, AssertionError):
+                st.warning(T["koordinaten_fehler"])
+karte_platz = rechts.empty()
+
+# Schritt 2: Betrieb verstehen, frei aenderbar
+st.subheader(T["s_betrieb"])
+if f["neu"]:
+    with st.spinner(T["verstehen"]):
+        verstehe(f)
+
+w1, w2 = st.columns([4, 1], vertical_alignment="bottom")
+with w1:
+    feld(st.text_input, f, "website", T["website"])
+if w2.button(T["lesen"], width="stretch", disabled=not f["website"].strip()):
+    f.update(neu=True, uid=neue_uid())
+    st.rerun()
+if sp.eingabe_moeglich():
+    aufnahme = st.audio_input(T["sprechen"], key=f"aufnahme_{f['uid']}_{sprache}")
+    if not sp.erkennung_lokal():
+        st.caption(T["stimme_online"])
+    if aufnahme is not None:
+        with st.spinner(T["zuhoeren"]):
+            gesagt = sp.transkribiere(aufnahme.getvalue())
+        if gesagt is None:
+            st.warning(T["stimme_fehler"])
+        elif not gesagt:
+            st.warning(T["nichts_verstanden"])
+        else:
+            # Automatisch erzeugten Text ersetzen, eigenen Text ergaenzen
+            ersetzt = f["quelle"] in ("quelle_ki", "quelle_web") or not f["beschreibung"].strip()
+            text = gesagt if ersetzt else f"{f['beschreibung'].strip()} {gesagt}"
+            gefunden = fm.bereiche_erkennen(text)
+            modell = fm.ki_modell()
+            if modell:
+                try:
+                    with st.spinner(T["verstehen"]):
+                        gefunden += fm.ki_profil(modell, f["firmenname"], f["adresse"], "",
+                                                 text, KI_SPRACHE)[1]
+                except Exception:
+                    pass
+            f.update(beschreibung=text, erkannt_fuer=text, quelle="quelle_stimme",
+                     bereiche=list(dict.fromkeys(gefunden)) or f["bereiche"], uid=neue_uid())
+            st.rerun()
+
+feld(st.text_area, f, "beschreibung", T["beschreibung"],
+     placeholder=T["beschreibung_beispiel"], height=100)
+if f["quelle"]:
+    st.caption(T[f["quelle"]])
+
+if f["beschreibung"] != f["erkannt_fuer"]:              # Nutzer hat den Text geaendert
+    gefunden = fm.bereiche_erkennen(f["beschreibung"])
+    modell = fm.ki_modell()
+    if modell and f["beschreibung"].strip():
+        # Stichworte finden nur Woerter; die KI versteht auch "Holz im Hof" als Lager im Freien
+        try:
+            with st.spinner(T["verstehen"]):
+                gefunden = list(dict.fromkeys(gefunden + fm.ki_profil(
+                    modell, f["firmenname"], f["adresse"], "", f["beschreibung"], KI_SPRACHE)[1]))
+        except Exception:
+            pass
+    f.update(erkannt_fuer=f["beschreibung"], quelle="", bereiche=gefunden or f["bereiche"], uid=neue_uid())
+    st.rerun()
+
+feld(st.multiselect, f, "bereiche", T["bereiche"], options=list(MASSNAHMEN),
+     placeholder=T["auswahl"], format_func=lambda b: T["betriebe"].get(b, b))
 
 with st.sidebar:
     st.header(T["einstellungen"])
@@ -457,15 +779,23 @@ with st.sidebar:
     frueher = st.slider(T["frueher"], 1950, 2000, (1961, 1990), key="frueher")
     spaeter = st.slider(T["spaeter"], 1990, 2025, (1996, 2025), key="spaeter")
 
-lat, lon = ORTE[ort]
-ort_name = T["orte"].get(ort, ort)
-betrieb_name = T["betriebe"].get(betrieb, betrieb)
+lat, lon = f["lat"], f["lon"]
 try:
     with st.spinner(T["laden"]):
         st_info = naechste_station(lade_stationen(), lat, lon)
         daten = lade_messwerte(st_info["id"])
 except Exception as fehler:
     st.error(T["fehler"].format(fehler=fehler))
+    st.stop()
+
+with karte_platz.container():
+    st.map(pd.DataFrame({"lat": [lat, st_info["lat"]], "lon": [lon, st_info["lon"]],
+                         "farbe": ["#e0621f", "#2f7fe0"]}),
+           color="farbe", size=max(60, st_info["km"] * 25), height=260)
+    st.caption(T["punkte"])
+
+if not f["bereiche"]:
+    st.info(T["bereiche_fehlen"])
     st.stop()
 
 kz = kennzahlen(daten, hitze_grenze, regen_grenze)
@@ -491,7 +821,7 @@ def werte(g):
     return tabelle.loc[GEFAHREN[g][0]].iloc[:2]
 
 
-massnahmen = empfehlungen(betrieb, tabelle)
+massnahmen = empfehlungen(f["bereiche"], tabelle)
 
 # 1) Das Wichtigste in einem Satz
 top = massnahmen[0][0]
@@ -502,6 +832,8 @@ if stufe(a, b) in ("mehr", "viel_mehr"):
 else:
     st.info("#### " + T["fazit_ruhig"])
 st.caption(T["quelle"].format(station=st_info["name"], km=st_info["km"]))
+if min(n_a, n_b) < 25:
+    st.caption(T["wenig_jahre"].format(n_a=n_a, n_b=n_b))
 
 # 2) Drei Karten
 STIL = {"viel_mehr": ("red", ":material/keyboard_double_arrow_up:"),
@@ -519,17 +851,112 @@ for karte, (g, (spalte, symbol, farbe)) in zip(st.columns(3), GEFAHREN.items()):
                         width="stretch")
         st.caption(T["regel"][g].format(hitze=f"{hitze_grenze:g}", regen=f"{regen_grenze:g}"))
 
-# 3) Massnahmen
+# 3) Massnahmen in drei Stufen
 st.header("✅ " + T["tun"])
-for nr, (karte, (g, paar)) in enumerate(zip(st.columns(3), massnahmen), 1):
-    spalte, symbol, _ = GEFAHREN[g]
-    a, b = werte(g)
-    with karte.container(border=True, height="stretch"):
-        st.caption(T["wichtig"].format(nr=nr))
-        st.markdown(f"#### {symbol} {paar[SPRACH_INDEX]}")
-        st.caption(T["warum"].format(name=T["namen"][spalte], a=zahlen(a, b)[0], b=zahlen(a, b)[1]))
+rangfolge = [g for g, _ in massnahmen]
+stufen = hp.plan(f["bereiche"], rangfolge, VORRANG)
+selbst = stufen["selbst"][0]
+texte = {id(x): hp.text(x, "de", SPRACH_INDEX) for x in selbst}
+# Die KI darf nur die Selbst-Massnahmen umformulieren, eine je Gefahr.
+# Kosten, Programme und Versicherungen bleiben feste, gepruefte Texte.
+gefahren_selbst = [x["gefahr"] for x in selbst]
+modell = fm.ki_modell()
+if (modell and f["beschreibung"].strip() and "alle" not in gefahren_selbst
+        and len(set(gefahren_selbst)) == len(gefahren_selbst)):
+    auftrag = (modell, f["beschreibung"].strip(),
+               tuple((x["gefahr"], texte[id(x)]) for x in selbst), KI_SPRACHE)
+    fertig = f.setdefault("ki", {})
+    if auftrag not in fertig and st.button(T["ki_knopf"], type="primary"):
+        try:
+            with st.spinner(T["ki_laeuft"]):
+                fertig[auftrag] = fm.ki_massnahmen(*auftrag)
+        except Exception:
+            st.warning(T["ki_fehler"])
+        else:
+            st.rerun()
+    if auftrag in fertig:
+        texte = {id(x): fertig[auftrag].get(x["gefahr"], texte[id(x)]) for x in selbst}
+        st.caption(T["ki_hinweis"])
 
-# 4) Verlauf
+
+def zeige(x, eigener_text=None):
+    symbol = GEFAHREN[x["gefahr"]][1] if x["gefahr"] in GEFAHREN else "📣"
+    st.markdown(f"{symbol} **{eigener_text or hp.text(x, 'de', SPRACH_INDEX)}**")
+    zeilen = []
+    if x.get("kosten"):
+        zeilen.append(f"{T['kosten']}: {hp.text(x, 'kosten', SPRACH_INDEX)}")
+    if x.get("hilfe"):
+        zeilen.append(hp.text(x, "hilfe", SPRACH_INDEX))
+    if zeilen:
+        st.caption("  \n".join(zeilen))
+
+
+for spalte, stufe_name in zip(st.columns(3), hp.STUFEN):
+    oben, weitere = stufen[stufe_name]
+    with spalte.container(border=True, height="stretch"):
+        st.subheader(T["stufe_titel"][stufe_name])
+        st.caption(T["stufe_hilfe"][stufe_name])
+        for x in oben:
+            zeige(x, texte.get(id(x)) if stufe_name == "selbst" else None)
+        if weitere:
+            with st.expander(T["weitere"].format(n=len(weitere))):
+                for x in weitere:
+                    zeige(x)
+        if stufe_name == "bank":
+            st.caption("ℹ️ " + T["vorher"])
+if "Landwirtschaft und Außenarbeit" in f["bereiche"]:
+    st.caption("❄️ " + T["spaetfrost"])
+
+# Fuer die Bank zaehlen nur Investitionen und Absicherung
+fuer_bank = {k: oben + weitere for k, (oben, weitere) in stufen.items() if k != "selbst"}
+
+
+def bank_zeile(x):
+    teile = [hp.text(x, "de", SPRACH_INDEX)]
+    for feld in ("kosten", "hilfe"):
+        if x.get(feld):
+            teile.append(hp.text(x, feld, SPRACH_INDEX))
+    return " – ".join(teile)
+
+
+# 4) Erklaeren lassen: Sprachassistent und Leitfaden fuer die Bank
+firmenname = f["firmenname"].strip() or f["adresse"] or f["name"]
+aktionen = [t.rstrip(". ") for t in texte.values()] + [
+    hp.text(x, "de", SPRACH_INDEX) for x in stufen["bank"][0] + stufen["absichern"][0]]
+zahlensaetze = [T["bank_zahl"].format(
+    name=T["namen"][spalte], a=zahlen(*werte(g))[0], b=zahlen(*werte(g))[1],
+    frueher=label_a, spaeter=label_b) for g, (spalte, _, _) in GEFAHREN.items()]
+bankpunkte = [T["bank_pruefung"].format(station=st_info["name"], km=st_info["km"]),
+              *zahlensaetze,
+              T["bank_invest"].format(liste="; ".join(
+                  hp.text(x, "de", SPRACH_INDEX) for x in stufen["bank"][0])),
+              T["bank_schutz"].format(liste="; ".join(
+                  hp.text(x, "de", SPRACH_INDEX) for x in stufen["absichern"][0])),
+              T["vorher"], T["bank_grenze"]]
+bankliste = "\n".join(f"- {punkt}" for punkt in bankpunkte)
+
+st.header("🎧 " + T["assistent"])
+agent = sp.einstellung("ELEVENLABS_AGENT_ID")
+if agent:
+    sp.assistent(agent, {
+        "opening_line": T["begruessung"].format(firma=firmenname),
+        "language": "German" if sprache == "Deutsch" else "English",
+        "company_name": firmenname,
+        "company_location": f["adresse"] or f["name"],
+        "business_description": f["beschreibung"].strip() or ", ".join(
+            T["betriebe"].get(x, x) for x in f["bereiche"]),
+        "weather_facts": " ".join([T["bank_pruefung"].format(
+            station=st_info["name"], km=st_info["km"]), *zahlensaetze, T["bank_grenze"]]),
+        "recommended_actions": " ".join(f"{i}. {x}." for i, x in enumerate(aktionen, 1)),
+        "bank_talking_points": " ".join(bankpunkte),
+    }, T["gespraech"], "de" if sprache == "Deutsch" else "en", key=f"stimme_{f['uid']}")
+    st.caption(T["assistent_hinweis"])
+else:
+    st.caption(T["assistent_fehlt"])
+with st.expander("🏦 " + T["bank"]):
+    st.markdown(bankliste)
+
+# 5) Verlauf
 st.header("📊 " + T["verlauf"])
 gewaehlt = auswahl(
     st.radio, "verlauf", T["verlauf"], list(GEFAHREN), horizontal=True,
@@ -539,14 +966,21 @@ st.altair_chart(verlauf_diagramm(kz, GEFAHREN[gewaehlt][0], frueher, spaeter,
                                  GEFAHREN[gewaehlt][2], T["jahr"], T["tage"]), width="stretch")
 st.caption(T["verlauf_hilfe"].format(frueher=label_a, spaeter=label_b))
 
-# 5) Bericht und Details
+# 6) Bericht und Details
 anzeige = tabelle.rename(index=T["namen"], columns=T["namen"])
 bericht = T["bericht"].format(
-    ort=ort_name, betrieb=betrieb_name, station=st_info["name"], id=st_info["id"],
-    km=st_info["km"], tabelle=anzeige.to_markdown(), hitze=hitze_grenze, regen=regen_grenze,
-    liste="\n".join(f"{i}. {paar[SPRACH_INDEX]}" for i, (_, paar) in enumerate(massnahmen, 1)))
+    firma=firmenname, adresse=f"{f['adresse'] or f['name']} ({lat:.5f}, {lon:.5f})",
+    beschreibung=" ".join(f["beschreibung"].split()) or "-",
+    betrieb=", ".join(T["betriebe"].get(x, x) for x in f["bereiche"]),
+    station=st_info["name"], id=st_info["id"], km=st_info["km"],
+    tabelle=anzeige.to_markdown(), hitze=hitze_grenze, regen=regen_grenze,
+    liste="\n\n".join(
+        f"### {T['stufe_titel'][k]}\n\n" + "\n".join(f"- {bank_zeile(x)}" for x in liste_)
+        for k, liste_ in fuer_bank.items() if liste_) + f"\n\n_{T['vorher']}_")
+bericht += f"\n## {T['bank']}\n\n{bankliste}\n\n{T['checkliste']}"
+dateiname = re.sub(r"\W+", "_", firmenname.lower()).strip("_")
 st.download_button(T["download"], bericht, type="primary",
-                   file_name=f"{T['datei']}_{ort_name.lower()}.md")
+                   file_name=f"{T['datei']}_{dateiname}.md")
 
 with st.expander(T["details"]):
     st.dataframe(anzeige, width="stretch")
