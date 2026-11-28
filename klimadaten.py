@@ -4,7 +4,8 @@ Klimadaten-Analyse (Layer 1): DWD-Tageswerte -> Kennzahlen und Trends.
 Ohne Oberflaeche, damit App, Bericht und spaeter ein KI-Berater dieselben
 Zahlen verwenden.
 
-Datenquelle standardmaessig: DWD HYRAS-DE (1-km-Raster ab 1951, siehe hyras.py).
+Datenquelle standardmaessig: DWD-Jahresraster (1 km ab 1951, siehe raster.py);
+nur Tageswert-Kennzahlen aus DWD HYRAS-DE (hyras.py).
 Die Stationsfunktionen bleiben fuer den Vergleich mit Messwerten erhalten.
 
 Start:  python klimadaten.py 97421        (Postleitzahl oder Ortsname)
@@ -25,6 +26,7 @@ import pandas as pd
 import requests
 
 import hyras
+import raster
 
 BASE = ("https://opendata.dwd.de/climate_environment/CDC/"
         "observations_germany/climate/daily/kl")
@@ -230,12 +232,12 @@ def lade_standort(lat, lon, versuche=5):
 
 
 def analysiere(eingabe, referenz=REFERENZ, aktuell=None, fortschritt=None):
-    """Standortgenaue Auswertung: PLZ oder Ort -> 1-km-Rasterzelle (DWD HYRAS, ab 1951).
+    """Standortgenaue Auswertung: PLZ oder Ort -> 1-km-Rasterzelle (DWD-Jahresraster, ab 1951).
 
     Rueckgabe: (Ergebnis als JSON-faehiges dict, Jahreswerte als DataFrame)
     """
     ort = hyras.finde_ort(eingabe)
-    zelle, werte = hyras.jahreswerte(ort["lat"], ort["lon"], fortschritt)
+    zelle, werte = raster.jahreswerte(ort["lat"], ort["lon"], fortschritt)
     ergebnis = {
         "ort": ort,
         "zelle": zelle,
