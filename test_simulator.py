@@ -62,6 +62,13 @@ class Daten(unittest.TestCase):
                          {g: ["Werkhalle"] for g in sim.GEFAHREN})
         self.assertTrue(all(x["stufe"] != "absichern" for x in sim.kandidaten(stufen)))
 
+    def test_kostenlos_rechnet_sich_sofort(self):
+        e = sim.simuliere({"regen": 4000}, [{"gefahr": "regen", "kosten": 0, "wirkung": .15}])
+        self.assertEqual(e["amortisation_monate"], 0)
+        self.assertEqual(sim.dauer(0, sim.TEXTE["Deutsch"], "Deutsch"), "sofort")
+        self.assertEqual(sim.dauer(None, sim.TEXTE["English"], "English"), "–")
+        self.assertEqual(sim.dauer(30, sim.TEXTE["Deutsch"], "Deutsch"), "2,5 Jahren")
+
     def test_euro_format(self):
         self.assertEqual(sim.euro(15000, "Deutsch"), "15.000 €")
         self.assertEqual(sim.euro(15000, "English"), "€15,000")

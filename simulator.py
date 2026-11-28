@@ -146,6 +146,7 @@ TEXTE = {
         "monate": "{n} Monaten",
         "jahre": "{n} Jahren",
         "nie": "–",
+        "sofort": "sofort",
         "keine_belastung": "Tragen Sie oben Kosten pro Tag ein, um die Wirkung zu sehen.",
         "hinweis": "Annahmen: Kosten und Wirkung sind Beispielwerte des Teams, keine Prognose. "
                    "Echte Einsparungen brauchen eine Prüfung vor Ort und Angebote.",
@@ -180,6 +181,7 @@ TEXTE = {
         "monate": "{n} months",
         "jahre": "{n} years",
         "nie": "–",
+        "sofort": "immediately",
         "keine_belastung": "Enter a cost per day above to see the effect.",
         "hinweis": "Assumptions: costs and effects are the team's example values, not a "
                    "forecast. Real savings need an on-site check and quotes.",
@@ -199,6 +201,8 @@ def euro(wert, sprache):
 def dauer(monate, T, sprache):
     if monate is None:
         return T["nie"]
+    if monate == 0:                     # kostenlose Massnahme mit Wirkung
+        return T["sofort"]
     if monate < 24:
         n = f"{monate:.1f}"
         return T["monate"].format(n=n.replace(".", ",") if sprache == "Deutsch" else n)
